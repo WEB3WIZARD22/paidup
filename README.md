@@ -1,79 +1,111 @@
 # PaidUp
 
-**Proof that the pay is there, without showing anyone's salary.**
+[![License](https://img.shields.io/badge/license-BSD--3--Clause--Clear-blue)](LICENSE)
+[![Solidity](https://img.shields.io/badge/solidity-0.8.27-363636)](contracts/PaidUp.sol)
+[![Network](https://img.shields.io/badge/network-BNB%20Smart%20Chain%20testnet-f0b90b)](https://testnet.bscscan.com)
 
-Many Web3 workers, such as moderators and ambassadors, do the work first and hope to be paid later. With PaidUp, a
-project locks its workers' pay before the work starts. Anyone can check that the pay is **Fully funded**, but nobody can
-see what each person earns.
+PaidUp lets a Web3 project lock its workers' pay before the work starts. Anyone can check that the pay is fully funded,
+and nobody can see what each person earns.
 
-Built for the [BNB Privacy Hackathon](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon), Zama track.
+It is our entry for the Zama track of the
+[BNB Privacy Hackathon](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon).
 
-> **Test version.** PaidUp uses test tokens on test networks only. The code has not been audited. Do not use real money.
+> [!WARNING]
+> This is a test version. It has not been audited and only runs on test networks. Do not use it with real money.
+
+## Contents
+
+- [Overview](#overview)
+- [How it works](#how-it-works)
+- [Privacy](#privacy)
+- [Contract](#contract)
+- [Getting started](#getting-started)
+- [Deployments](#deployments)
+- [Repository structure](#repository-structure)
+- [Security](#security)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Overview
+
+Moderators, ambassadors and community managers often work first and hope to be paid later. One of us once waited six
+to seven months to be paid.
+
+Locking the money in a normal contract would fix the trust problem, but it would also publish everyone's salary. PaidUp
+keeps the amounts encrypted with [Zama's FHEVM](https://docs.zama.org/protocol) and publishes a single answer: **Fully
+funded** or **Not enough money**.
 
 ## How it works
 
-1. The employer creates a pay period: the payday, the time workers have to collect, and a neutral person for disputes.
-2. The employer offers each worker hidden pay for a list of tasks.
-3. Each worker opens their own pay, checks the tasks, and accepts or declines.
-4. The employer locks private test dollars in the contract.
-5. Anyone can ask for a check. The contract compares two hidden numbers, the locked money and the total pay, and only the
-   answer is made public: **Fully funded** or **Not enough money**.
-6. Once the pay is fully funded, the employer cannot take the money back, change an offer or remove a worker.
-7. Workers send proof of each task, and the employer approves it or objects.
-8. From payday, workers collect their hidden pay. The leftovers go back to the employer.
+```mermaid
+flowchart LR
+    A[Employer offers hidden pay] --> B[Workers accept]
+    B --> C[Employer locks tokens]
+    C --> D{Fully funded?}
+    D -- No --> C
+    D -- Yes --> E[Work and review]
+    E --> F[Payday: workers collect]
+    F --> G[Leftovers return to employer]
+```
 
-### When people disagree or go quiet
+1. The employer creates a pay period with a payday, a collection time and a neutral person for disputes.
+2. Each worker decrypts their own offer, checks the tasks and accepts or declines.
+3. The employer locks confidential test dollars. The contract counts the amount that arrived, not the amount promised.
+4. Anyone can call `checkFunding`. The contract compares the locked amount with the total pay while both stay encrypted.
+5. Once the result is published as fully funded, the employer can no longer withdraw, change an offer or remove a worker.
+6. Workers submit proof for each task, and the employer approves it or objects.
+7. From payday, workers collect what they earned. When everyone is done, the employer closes the period.
 
-| What happens                             | Result                                                         |
-| ---------------------------------------- | -------------------------------------------------------------- |
-| The employer does not reply for 3 days   | The task counts as approved                                    |
-| The employer objects                     | The worker has 2 days to fix the task or dispute the objection |
-| The worker does nothing for those 2 days | The task is rejected                                           |
-| The worker disputes                      | The neutral person has 3 days to approve or reject that task   |
-| The neutral person does not reply        | The pay for that task is split equally                         |
-| A worker does not collect in time        | The employer can close the period and take that money back     |
+### Review deadlines
 
-A dispute never holds back the pay for a worker's other tasks.
+| Event                         | Time to respond                  | If nobody responds                 |
+| ----------------------------- | -------------------------------- | ---------------------------------- |
+| Worker submits proof          | Employer: 3 days                 | The task is approved               |
+| Employer objects              | Worker: 2 days to fix or dispute | The task is rejected               |
+| Worker disputes the objection | Neutral person: 3 days           | The task's pay is split equally    |
+| Payday passes                 | Worker: 1 week to 1 year         | The employer can take the pay back |
 
-## What stays hidden, and who can open it
+The employer picks the collection time, and workers see it before they accept. A dispute covers one task only, so pay for
+the rest is not held back.
 
-PaidUp uses [Zama's fully homomorphic encryption](https://docs.zama.org/protocol). It works like a locked box that can do
-maths without being opened.
+## Privacy
 
-| Information                               | Employer | That worker | Neutral person | Public |
-| ----------------------------------------- | -------- | ----------- | -------------- | ------ |
-| Fully funded or not                       | Yes      | Yes         | Yes            | Yes    |
-| One worker's pay                          | Yes      | Yes         | No             | No     |
-| Other workers' pay                        | Yes      | No          | No             | No     |
-| Total locked                              | Yes      | No          | No             | No     |
-| Wallet addresses, task shares and results | Yes      | Yes         | Yes            | Yes    |
+| Data                               | Employer | That worker | Neutral person | Public |
+| ---------------------------------- | :------: | :---------: | :------------: | :----: |
+| Funded or not                      |   Yes    |     Yes     |      Yes       |  Yes   |
+| A worker's pay                     |   Yes    |     Yes     |       No       |   No   |
+| Total locked                       |   Yes    |     No      |       No       |   No   |
+| Wallet addresses                   |   Yes    |     Yes     |      Yes       |  Yes   |
+| Task percentages and their results |   Yes    |     Yes     |      Yes       |  Yes   |
 
-The contract never opens the total pay to anyone. Agreements, proof and reasons stay off the blockchain. Only a
-fingerprint of each one is stored, so a later change can be noticed.
+Workers cannot see each other's pay. The contract never decrypts the total pay for anyone. Agreements, proof and
+objections stay off-chain, and only their hashes are stored.
 
-### Known limits
+## Contract
 
-- **Turning normal dollars into private ones shows the amount.** Employers should convert extra, at a different time from
-  locking the pay. In a very small team, an exact conversion could reveal a salary.
-- **The percentage of work approved is public**, although the pay is not.
-- **The contract cannot tell who owns the neutral person's wallet.** Workers should check who it is before accepting.
-- **An equal split can reward bad work** if the neutral person never replies.
+Everything is in [`PaidUp.sol`](contracts/PaidUp.sol). One contract is one pay period.
 
-## Where the project stands
+| Caller         | Functions                                                                            |
+| -------------- | ------------------------------------------------------------------------------------ |
+| Employer       | `offerPay`, `removeWorker`, `unlockFunds`, `approveTask`, `objectToTask`, `close`    |
+| Worker         | `accept`, `decline`, `submitProof`, `disputeTask`, `collect`                         |
+| Neutral person | `decideTask`                                                                         |
+| Anyone         | `checkFunding`, `publishBadge`, `badge`, `tasksOf`, `earnedBasisPoints`, `collectBy` |
 
-| Part                                                             | Status                |
-| ---------------------------------------------------------------- | --------------------- |
-| First badge contract, using typed numbers instead of real tokens | Tested on BNB testnet |
-| Full contract, from hidden offers to collecting and closing      | Tested locally        |
-| Full contract with the real cUSDCMock on BNB testnet             | Next                  |
-| Website                                                          | Not started           |
+The employer locks pay by sending tokens to the contract with the token's `confidentialTransferAndCall`. Tokens follow
+the ERC-7984 standard.
 
-The first badge contract is
-[on BNB testnet](https://testnet.bscscan.com/address/0xcfadb7363db4dced436536a2d1e84e90dafbef2c).
+A pay period can have up to 50 workers, with up to 50 tasks each.
 
-## Run the tests
+## Getting started
 
-You need [Node.js](https://nodejs.org) 22.23.4 or later. You do not need a wallet or any test coins.
+### Requirements
+
+- [Node.js](https://nodejs.org) 22.23.4 or later
+- npm 10 or later
+
+### Install and test
 
 ```bash
 npm install
@@ -81,50 +113,82 @@ npm run compile
 npm test
 ```
 
-| Command                 | What it does                                                   |
-| ----------------------- | -------------------------------------------------------------- |
-| `npm test`              | Runs all the tests on a pretend blockchain                     |
-| `npm run test:coverage` | Runs the tests and shows which lines they reach                |
-| `npm run lint`          | Checks the code style                                          |
-| `npm run build:ts`      | Checks the TypeScript types                                    |
-| `npm run badge:local`   | Rehearses the first badge check on your computer               |
-| `npm run badge:testnet` | Runs it on BNB testnet, which needs a test wallet and test BNB |
+The tests run on a local chain, so you do not need a wallet or test coins.
 
-For BNB testnet, use a wallet that has never held real money. Hardhat asks for its key and keeps it encrypted, outside
-this project:
+### Other commands
+
+```bash
+npm run test:coverage  # tests with a coverage report
+npm run lint           # ESLint and Prettier
+npm run build:ts       # TypeScript type check
+npm run badge:local    # rehearse the funding badge check locally
+```
+
+### BNB testnet
+
+Use a wallet that has never held real money. Hardhat asks for the key and stores it encrypted, outside this repository:
 
 ```bash
 npx hardhat keystore set BSC_TESTNET_PRIVATE_KEY
+npm run badge:testnet
 ```
 
-Never put a private key in the code, a `.env` file or a commit.
+## Deployments
 
-## Where to look
+| Contract                                         | Network     | Address                                                                                                                        |
+| ------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| [`PaidUpBadge`](contracts/PaidUpBadge.sol)       | BNB testnet | [`0xcfadb7363db4dced436536a2d1e84e90dafbef2c`](https://testnet.bscscan.com/address/0xcfadb7363db4dced436536a2d1e84e90dafbef2c) |
+| cUSDCMock, the only token `PaidUp` accepts there | BNB testnet | [`0xbD875FBC6048461f703691793049Da082CeF9e78`](https://testnet.bscscan.com/address/0xbD875FBC6048461f703691793049Da082CeF9e78) |
 
-| File                                                               | What it is                                             |
-| ------------------------------------------------------------------ | ------------------------------------------------------ |
-| [`contracts/PaidUp.sol`](contracts/PaidUp.sol)                     | The full contract                                      |
-| [`test/PaidUp.ts`](test/PaidUp.ts)                                 | Its tests, including privacy checks and every deadline |
-| [`contracts/PaidUpBadge.sol`](contracts/PaidUpBadge.sol)           | The first badge contract, kept as the early prototype  |
-| [`contracts/mocks/TestDollar.sol`](contracts/mocks/TestDollar.sol) | A pretend private dollar, for local tests only         |
-| [`PRD.md`](PRD.md)                                                 | The product plan and rules                             |
+`PaidUpBadge` is our first prototype. It compares hidden numbers but holds no tokens. `PaidUp` has passed its tests
+locally and is not on testnet yet.
 
-On BNB testnet, the full contract accepts only the hackathon's private test dollar, cUSDCMock
-(`0xbD875FBC6048461f703691793049Da082CeF9e78`). It refuses to start on any main network.
+## Repository structure
 
-## Before real money
+```text
+contracts/
+├── PaidUp.sol            The full contract
+├── PaidUpBadge.sol       The badge prototype
+├── FHECounter.sol        Example from the Zama template
+└── mocks/TestDollar.sol  Confidential token for local tests
+test/                     Tests for each contract
+scripts/check-badges.ts   Badge check for local and testnet runs
+PRD.md                    Product plan and rules
+```
 
-PaidUp would need at least an independent security audit, a way to check who the neutral person is, and hidden approval
-percentages.
+## Security
 
-## Credits
+The contract has not been audited. It refuses to deploy on any main network.
 
-- Built on [Zama's Hardhat template](https://github.com/zama-ai/fhevm-hardhat-template). The project setup, the
-  `FHECounter` example, and the `tasks` and `ignition` folders come from it. The files listed under "Where to look" were
-  made for PaidUp.
-- Private tokens use the ERC-7984 standard from
-  [OpenZeppelin Confidential Contracts](https://github.com/OpenZeppelin/openzeppelin-confidential-contracts).
+Known limitations:
+
+- Wrapping normal tokens into confidential ones is public. An employer should wrap more than needed, at a different time
+  from locking. In a very small team, an exact amount could reveal a salary.
+- The percentage of work approved is public, although the pay is not.
+- The contract cannot tell who controls the neutral person's wallet, so workers should check before accepting.
+- If the neutral person never replies, the equal split can favour whoever was wrong.
+
+## Roadmap
+
+- [x] Funding badge prototype on BNB testnet
+- [x] Full contract: offers, locking, tasks, disputes and collection
+- [ ] Full pay period on BNB testnet with cUSDCMock
+- [ ] Website
+- [ ] Demo video
+
+After the hackathon, we would like to hide the approval percentages, support several months at once and get an audit.
+
+## Contributing
+
+1. Create a branch for one feature or fix.
+2. Run `npm test`, `npm run build:ts` and `npm run lint`.
+3. Open a pull request and ask a teammate to review it.
+
+Never commit private keys, passwords or `.env` files.
 
 ## License
 
-[BSD-3-Clause-Clear](LICENSE), the same as the template.
+Released under the [BSD-3-Clause-Clear](LICENSE) license.
+
+PaidUp started from the [Zama Hardhat template](https://github.com/zama-ai/fhevm-hardhat-template) and uses
+[OpenZeppelin Confidential Contracts](https://github.com/OpenZeppelin/openzeppelin-confidential-contracts).
