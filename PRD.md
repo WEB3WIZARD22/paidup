@@ -29,7 +29,6 @@ Workers cannot check beforehand whether a project has the money. Paying openly o
 - The public badge gives the right answer in both cases: enough money and not enough money.
 - A worker can read only their own pay.
 - A first-time tester accepts an agreement and collects pay without our help.
-- At least two founders say they would lock one month’s pay in advance.
 
 ## Not in this version
 
@@ -198,7 +197,7 @@ Source: [BNB Privacy Hackathon page](https://www.hackquest.io/hackathons/BNB-Pri
 
 | Person | Main job |
 | --- | --- |
-| Builder | Build the contract and website, and speak to founders |
+| Builder | Build the contract and website |
 | Reviewer | Review every code change and check the privacy rules |
 | Third teammate | Test every screen, record problems, write the user guide and prepare the video |
 
@@ -209,7 +208,6 @@ Source: [BNB Privacy Hackathon page](https://www.hackquest.io/hackathons/BNB-Pri
 ### 23 to 26 December: prove the idea
 
 - [ ] 23 Dec: all three approve this PRD and register on HackQuest
-- [ ] 23 Dec: message two founders and five moderators
 - [ ] 24 Dec: install the tools and run Zama’s example
 - [ ] 25 Dec: write the small badge contract
 - [ ] 26 Dec: put it on testnet and test both badge answers
@@ -240,7 +238,6 @@ Source: [BNB Privacy Hackathon page](https://www.hackquest.io/hackathons/BNB-Pri
 | Risk | What we do |
 | --- | --- |
 | Judges see another payroll app | Lead the demo with the public badge, not with sending salaries |
-| Founders will not lock pay early | Ask two founders before 26 December and record their words |
 | An employer lists fake or very low pay | Count the badge only after each worker accepts their own pay |
 | The neutral person takes sides | Both sides choose them before work starts |
 | The code is too hard for a new developer | Use the 26 December test, and cut the dispute page first if we fall behind |
