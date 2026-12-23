@@ -16,6 +16,9 @@ const OFFERED = 1;
 const ACCEPTED = 2;
 const DECLINED = 3;
 
+// The hackathon's private test dollar on BNB testnet.
+const BNB_TESTNET_CUSDC = '0xbD875FBC6048461f703691793049Da082CeF9e78';
+
 const AGREEMENT = keccak256(toHex('Host 5 AMAs, write 5 X posts, send 4 weekly reports + random secret'));
 const OTHER_AGREEMENT = keccak256(toHex('Host 50 AMAs + another random secret'));
 
@@ -27,8 +30,15 @@ void describe('PaidUp', async function () {
   const [employer, ada, tunde, sam, outsider] = await viem.getWalletClients();
   type Wallet = typeof employer;
 
-  const deploy = () => viem.deployContract('PaidUp');
+  // Every test gets a new contract and a new pretend dollar. The employer starts with $10,000.
+  async function deploy(startingUnits = usd(10_000)) {
+    const token = await viem.deployContract('TestDollar');
+    await token.write.mint([employer.account.address, startingUnits]);
+    return viem.deployContract('PaidUp', [token.address]);
+  }
   type PaidUp = Awaited<ReturnType<typeof deploy>>;
+  const tokenOf = async (paidUp: PaidUp) => viem.getContractAt('TestDollar', await paidUp.read.token());
+  type Token = Awaited<ReturnType<typeof tokenOf>>;
 
   const encrypt = (paidUp: PaidUp, value: bigint, user: Address = employer.account.address) =>
     fhevm.helpers.encryptUint64({ value, contractAddress: paidUp.address, userAddress: user });
@@ -48,11 +58,24 @@ void describe('PaidUp', async function () {
     await paidUp.write.accept([pay, agreement], { account: worker.account });
   }
 
-  async function lockUnits(paidUp: PaidUp, units: bigint) {
-    const { externalEuint64, inputProof } = await encrypt(paidUp, units);
-    await paidUp.write.setLockedAmount([externalEuint64, inputProof]);
+  // Sends tokens to the contract, which locks them.
+  async function sendAndLock(token: Token, paidUp: PaidUp, units: bigint, sender: Wallet = employer) {
+    const { externalEuint64, inputProof } = await fhevm.helpers.encryptUint64({
+      value: units,
+      contractAddress: token.address,
+      userAddress: sender.account.address,
+    });
+    const args = [paidUp.address, externalEuint64, inputProof, '0x'] as const;
+    await token.write.confidentialTransferAndCall(args, { account: sender.account });
   }
+  const lockUnits = async (paidUp: PaidUp, units: bigint) => sendAndLock(await tokenOf(paidUp), paidUp, units);
   const lock = (paidUp: PaidUp, dollars: number) => lockUnits(paidUp, usd(dollars));
+
+  // Peeks at a hidden token balance, which is only possible on the pretend blockchain.
+  async function balance(paidUp: PaidUp, owner: Address) {
+    const token = await tokenOf(paidUp);
+    return fhevm.cleartextDb.readUint64({ euint64: await token.read.confidentialBalanceOf([owner]) });
+  }
 
   const read = (paidUp: PaidUp, euint64: Hex, user: Wallet) =>
     fhevm.helpers.decryptUint64({ euint64, contractAddress: paidUp.address, userAddress: user.account.address });
@@ -213,10 +236,10 @@ void describe('PaidUp', async function () {
         assert.equal(await paidUp.read.acceptedCount(), 2n);
         assert.equal((await offerOf(paidUp, removed)).status, NONE);
 
-        await lock(paidUp, dollarsLeft);
-        assert.equal(await checkAndPublish(paidUp), FULLY_FUNDED);
         await lockUnits(paidUp, usd(dollarsLeft) - 1n);
         assert.equal(await checkAndPublish(paidUp), NOT_ENOUGH_MONEY);
+        await lockUnits(paidUp, 1n);
+        assert.equal(await checkAndPublish(paidUp), FULLY_FUNDED);
       }
     });
 
@@ -231,19 +254,25 @@ void describe('PaidUp', async function () {
       assert.equal(await checkAndPublish(paidUp), FULLY_FUNDED);
     });
 
-    void it('refuses offers, removals and locking from anyone except the employer', async function () {
+    void it('refuses offers, removals, locking and unlocking from anyone except the employer', async function () {
       const paidUp = await deploy();
       await offer(paidUp, ada, 200);
+      await lock(paidUp, 200);
+      const token = await tokenOf(paidUp);
+      await token.write.mint([ada.account.address, usd(999)]);
       const { externalEuint64, inputProof } = await encrypt(paidUp, usd(999), ada.account.address);
       const { account } = ada;
 
       for (const attempt of [
         () => paidUp.write.offerPay([account.address, AGREEMENT, externalEuint64, inputProof], { account }),
         () => paidUp.write.removeWorker([account.address], { account }),
-        () => paidUp.write.setLockedAmount([externalEuint64, inputProof], { account }),
+        () => paidUp.write.unlockFunds({ account }),
       ]) {
         await viem.assertions.revertWithCustomError(attempt(), paidUp, 'OnlyEmployer');
       }
+      await assert.rejects(sendAndLock(token, paidUp, usd(1), ada), /OnlyEmployer/);
+      assert.equal(await balance(paidUp, ada.account.address), usd(999));
+      assert.equal(await balance(paidUp, paidUp.address), usd(200));
     });
 
     void it('refuses an invalid worker or an empty agreement', async function () {
@@ -267,6 +296,105 @@ void describe('PaidUp', async function () {
         paidUp,
         'InvalidWorker',
       );
+    });
+  });
+
+  void describe('locking test dollars', function () {
+    void it('moves real tokens from the employer into the contract', async function () {
+      const paidUp = await deploy();
+      await lock(paidUp, 1000);
+
+      assert.equal(await balance(paidUp, employer.account.address), usd(9000));
+      assert.equal(await balance(paidUp, paidUp.address), usd(1000));
+      assert.equal(await read(paidUp, await paidUp.read.lockedAmount(), employer), usd(1000));
+    });
+
+    void it('counts what arrived, not what the employer promised', async function () {
+      const paidUp = await deploy(usd(500));
+      await offerExampleTeam(paidUp);
+      for (const worker of [ada, tunde, sam]) await accept(paidUp, worker);
+
+      await lock(paidUp, 1000);
+      assert.equal(await balance(paidUp, employer.account.address), usd(500));
+      assert.equal(await read(paidUp, await paidUp.read.lockedAmount(), employer), 0n);
+      assert.equal(await checkAndPublish(paidUp), NOT_ENOUGH_MONEY);
+    });
+
+    void it('adds up several payments', async function () {
+      const paidUp = await deploy();
+      for (const dollars of [200, 300, 500]) await lock(paidUp, dollars);
+
+      assert.equal(await balance(paidUp, paidUp.address), usd(1000));
+      assert.equal(await read(paidUp, await paidUp.read.lockedAmount(), employer), usd(1000));
+    });
+
+    void it('returns everything if the employer unlocks before the start', async function () {
+      const paidUp = await deploy();
+      await lock(paidUp, 700);
+      await lock(paidUp, 300);
+      await paidUp.write.unlockFunds();
+
+      assert.equal(await balance(paidUp, employer.account.address), usd(10_000));
+      assert.equal(await balance(paidUp, paidUp.address), 0n);
+      assert.equal(await paidUp.read.lockedAmount(), zeroHash);
+      await viem.assertions.revertWithCustomError(paidUp.write.unlockFunds(), paidUp, 'NothingLocked');
+    });
+
+    void it('does not start while there is not enough money', async function () {
+      const paidUp = await acceptedExampleTeam();
+      await lock(paidUp, 700);
+      assert.equal(await checkAndPublish(paidUp), NOT_ENOUGH_MONEY);
+
+      assert.equal(await paidUp.read.started(), false);
+      await paidUp.write.unlockFunds();
+      assert.equal(await balance(paidUp, employer.account.address), usd(10_000));
+    });
+
+    void it('stops the employer from backing out once the pay is fully funded', async function () {
+      const paidUp = await acceptedExampleTeam();
+      await lock(paidUp, 1000);
+      assert.equal(await paidUp.read.started(), false);
+      assert.equal(await checkAndPublish(paidUp), FULLY_FUNDED);
+      assert.equal(await paidUp.read.started(), true);
+
+      const { externalEuint64, inputProof } = await encrypt(paidUp, usd(1));
+      for (const attempt of [
+        () => paidUp.write.unlockFunds(),
+        () => paidUp.write.removeWorker([ada.account.address]),
+        () => paidUp.write.offerPay([ada.account.address, AGREEMENT, externalEuint64, inputProof]),
+        () => paidUp.write.offerPay([outsider.account.address, AGREEMENT, externalEuint64, inputProof]),
+      ]) {
+        await viem.assertions.revertWithCustomError(attempt(), paidUp, 'PeriodStarted');
+      }
+      await assert.rejects(lock(paidUp, 1), /PeriodStarted/);
+      assert.equal(await balance(paidUp, paidUp.address), usd(1000));
+      assert.equal(await badgeStatus(paidUp), FULLY_FUNDED);
+    });
+
+    void it('ignores a made-up token and pretend payment messages', async function () {
+      const paidUp = await acceptedExampleTeam();
+      const fake = await viem.deployContract('TestDollar');
+      await fake.write.mint([employer.account.address, usd(1000)]);
+      await assert.rejects(sendAndLock(fake, paidUp, usd(1000)), /OnlyToken/);
+
+      const { externalEuint64 } = await encrypt(paidUp, usd(1000));
+      const { address } = employer.account;
+      await viem.assertions.revertWithCustomError(
+        paidUp.write.onConfidentialTransferReceived([address, address, externalEuint64, '0x']),
+        paidUp,
+        'OnlyToken',
+      );
+      assert.equal(await paidUp.read.lockedAmount(), zeroHash);
+    });
+
+    void it('accepts only the hackathon test dollar on BNB testnet, and refuses the real BNB network', async function () {
+      const testnet = await network.create({ network: 'hardhatMainnet', override: { chainId: 97 } });
+      const fake = await testnet.viem.deployContract('TestDollar');
+      await assert.rejects(testnet.viem.deployContract('PaidUp', [fake.address]), /WrongToken/);
+      await testnet.viem.deployContract('PaidUp', [BNB_TESTNET_CUSDC]);
+
+      const realNetwork = await network.create({ network: 'hardhatMainnet', override: { chainId: 56 } });
+      await assert.rejects(realNetwork.viem.deployContract('PaidUp', [BNB_TESTNET_CUSDC]), /TestNetworksOnly/);
     });
   });
 
@@ -294,24 +422,24 @@ void describe('PaidUp', async function () {
       await viem.assertions.revertWithCustomError(paidUp.write.checkFunding(), paidUp, 'WaitingForWorkers');
     });
 
-    void it('is right when the locked amount is more, equal, slightly short or nothing', async function () {
+    void it('is right when the locked amount is nothing, short, slightly short, equal or more', async function () {
       const paidUp = await acceptedExampleTeam();
       assert.equal(await checkAndPublish(paidUp), NOT_ENOUGH_MONEY);
+      await lock(paidUp, 700);
+      assert.equal(await checkAndPublish(paidUp), NOT_ENOUGH_MONEY);
+      await lockUnits(paidUp, usd(300) - 1n);
+      assert.equal(await checkAndPublish(paidUp), NOT_ENOUGH_MONEY);
+      await lockUnits(paidUp, 1n);
+      assert.equal(await checkAndPublish(paidUp), FULLY_FUNDED);
 
-      for (const [units, expected] of [
-        [usd(1500), FULLY_FUNDED],
-        [usd(1000), FULLY_FUNDED],
-        [usd(1000) - 1n, NOT_ENOUGH_MONEY],
-        [usd(700), NOT_ENOUGH_MONEY],
-      ] as const) {
-        await lockUnits(paidUp, units);
-        assert.equal(await checkAndPublish(paidUp), expected);
-      }
+      const generous = await acceptedExampleTeam();
+      await lock(generous, 1500);
+      assert.equal(await checkAndPublish(generous), FULLY_FUNDED);
     });
 
     void it('is not fooled by huge pay amounts', async function () {
-      const paidUp = await deploy();
       const biggestPay = 2n ** 64n - 1n;
+      const paidUp = await deploy(biggestPay);
       await offerUnits(paidUp, ada, biggestPay);
       await offerUnits(paidUp, tunde, 1n);
       await accept(paidUp, ada);
@@ -321,21 +449,22 @@ void describe('PaidUp', async function () {
       assert.equal(await checkAndPublish(paidUp), NOT_ENOUGH_MONEY);
     });
 
-    void it('is cleared by a new offer, a removed worker or a new locked amount', async function () {
+    void it('is cleared by a new offer, a removed worker, or money going in or out', async function () {
       const paidUp = await acceptedExampleTeam();
-      await lock(paidUp, 1000);
+      await lock(paidUp, 100);
 
       const changes = [
-        () => lock(paidUp, 2000),
+        () => lock(paidUp, 50),
         async () => {
           await offer(paidUp, ada, 250);
           assert.deepEqual(await paidUp.read.badge(), [NOT_CHECKED, 0n]);
           await accept(paidUp, ada);
         },
         () => paidUp.write.removeWorker([sam.account.address]),
+        () => paidUp.write.unlockFunds(),
       ];
       for (const change of changes) {
-        assert.notEqual(await checkAndPublish(paidUp), NOT_CHECKED);
+        assert.equal(await checkAndPublish(paidUp), NOT_ENOUGH_MONEY);
         await change();
         assert.deepEqual(await paidUp.read.badge(), [NOT_CHECKED, 0n]);
         assert.equal(await paidUp.read.funded(), zeroHash);
@@ -349,6 +478,7 @@ void describe('PaidUp', async function () {
       const old = await openAnswer(paidUp);
       assert.equal(old.answer, true);
 
+      await paidUp.write.unlockFunds();
       await lock(paidUp, 700);
       await assert.rejects(paidUp.write.publishBadge([true, old.proof]), /NothingToPublish/);
       await paidUp.write.checkFunding();
@@ -431,13 +561,5 @@ void describe('PaidUp', async function () {
         );
       }
     });
-  });
-
-  void it('starts on BNB testnet but refuses the real BNB network', async function () {
-    const testnet = await network.create({ network: 'hardhatMainnet', override: { chainId: 97 } });
-    await testnet.viem.deployContract('PaidUp');
-
-    const realNetwork = await network.create({ network: 'hardhatMainnet', override: { chainId: 56 } });
-    await assert.rejects(realNetwork.viem.deployContract('PaidUp'), /TestNetworksOnly/);
   });
 });
