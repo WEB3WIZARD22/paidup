@@ -29,6 +29,8 @@
     "contracts"
   ],
   "scripts": {
+    "badge:local": "hardhat run scripts/check-badges.ts",
+    "badge:testnet": "hardhat run scripts/check-badges.ts --network bscTestnet",
     "build:ts": "tsc --project tsconfig.json --noEmit",
     "chain": "hardhat node --network hardhatMainnet",
     "clean": "rimraf ./artifacts ./cache ./coverage ./dist ./ignition/deployments ./*.tsbuildinfo",

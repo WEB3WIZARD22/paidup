@@ -33,6 +33,16 @@ export default defineConfig({
       chainId: 31337,
       url: 'http://127.0.0.1:8545',
     },
+    // BNB Smart Chain testnet: free test coins only. Hardhat stores the key encrypted, outside this project.
+    bscTestnet: {
+      type: 'http',
+      chainType: 'l1',
+      chainId: 97,
+      url: 'https://bsc-testnet-dataseed.bnbchain.org',
+      accounts: [configVariable('BSC_TESTNET_PRIVATE_KEY')],
+      // 0.1 gwei, the lowest fee this network accepts. Hardhat's automatic choice can be too low.
+      gasPrice: 100_000_000,
+    },
     sepolia: {
       type: 'http',
       chainType: 'l1',
