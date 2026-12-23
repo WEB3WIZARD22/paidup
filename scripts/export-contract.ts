@@ -6,7 +6,7 @@ import { artifacts } from 'hardhat';
 import { format, resolveConfig } from 'prettier';
 
 const FILE = 'web/src/contract.ts';
-const READS = [
+const PAIDUP_USES = [
   'acceptedCount',
   'badge',
   'closed',
@@ -17,7 +17,9 @@ const READS = [
   'employer',
   'neutralPerson',
   'offerOf',
+  'offerPay',
   'payday',
+  'removeWorker',
   'started',
   'tasksOf',
   'workers',
@@ -33,7 +35,7 @@ async function pick(contract: 'PaidUp' | 'PaidUpFactory', names: string[]) {
 }
 
 const source = `// Made by \`npm run export:web\`. Do not edit by hand.
-export const PAIDUP_ABI = ${await pick('PaidUp', READS)} as const;
+export const PAIDUP_ABI = ${await pick('PaidUp', PAIDUP_USES)} as const;
 
 export const FACTORY_ABI = ${await pick('PaidUpFactory', FACTORY_USES)} as const;
 `;

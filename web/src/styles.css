@@ -289,6 +289,112 @@ label {
 .field p {
   margin-top: 6px;
 }
+.team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 40px 48px;
+  padding-block: 28px 72px;
+}
+.team h1 {
+  margin-block: 8px 20px;
+  font-size: clamp(44px, 5.4vw, 64px);
+}
+.team-main > div > a,
+.team aside > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.team-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+.team aside {
+  flex: 1 1 300px;
+}
+.panel.funded {
+  background: var(--green);
+  color: #fff;
+}
+.panel.short {
+  background: var(--coral);
+}
+.panel dt {
+  font-weight: 600;
+}
+.panel dd + dt {
+  margin-top: 12px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.plain-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.task {
+  padding-top: 12px;
+  border-top: 1.5px solid var(--line);
+}
+.task legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 10px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.task .fields {
+  clear: both;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+}
+button.link {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.under-tasks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.periods details {
+  flex: 1 0 100%;
+}
+.periods summary {
+  min-height: 44px;
+  line-height: 44px;
+  cursor: pointer;
+}
+.periods ol {
+  padding-left: 22px;
+}
+.periods ol li {
+  display: list-item;
+  border: 0;
+  padding-block: 6px;
+}
+.periods .problem {
+  flex: 1 0 100%;
+  min-height: 0;
+  color: #a32910;
+}
 .periods {
   border-top: 2px solid var(--ink);
   list-style: none;

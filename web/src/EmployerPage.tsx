@@ -1,6 +1,7 @@
-import { type ReactNode, type SubmitEvent, useCallback, useEffect, useState } from 'react';
+import { type SubmitEvent, useCallback, useEffect, useState } from 'react';
 import type { Address } from 'viem';
 
+import { TeamPage } from './TeamPage.tsx';
 import { createPayPeriod, readPayPeriodsOf } from './chain.ts';
 import {
   COLLECTION_CHOICES,
@@ -10,12 +11,14 @@ import {
   dateField,
   paydayMoment,
 } from './new-pay-period.ts';
+import { Field, Intro, useAsking } from './parts.tsx';
 import { type PayPeriod, date, duration, moment, shorten, verdict } from './pay-period.ts';
-import { type Connection, type WalletApp, useWallet, walletProblem } from './use-wallet.ts';
+import { type Connection, type WalletApp, useWallet } from './use-wallet.ts';
 
 const DAY = 24 * 60 * 60;
 
-export function EmployerPage() {
+/** With an address it shows the team of that pay period, and without one all of the employer's pay periods. */
+export function EmployerPage({ address }: { address?: Address }) {
   const { choices, connection, connect, switchToTestnet } = useWallet();
   useEffect(() => {
     document.title = 'Pay a team | PaidUp';
@@ -24,38 +27,8 @@ export function EmployerPage() {
   if (!connection) return <Connect choices={choices} connect={connect} />;
   if (!connection.onTestnet) return <WrongNetwork connection={connection} switchToTestnet={switchToTestnet} />;
   // A different wallet is a different employer, so everything starts fresh.
+  if (address) return <TeamPage key={connection.account} address={address} connection={connection} />;
   return <Dashboard key={connection.account} connection={connection} />;
-}
-
-/** Runs something that needs the wallet, and shows what went wrong if it fails. */
-function useAsking() {
-  const [asking, setAsking] = useState(false);
-  const [problem, setProblem] = useState('');
-  const ask = (work: () => Promise<void>) => {
-    setAsking(true);
-    setProblem('');
-    work()
-      .catch((error: unknown) => {
-        console.warn('The wallet did not do this', error);
-        setProblem(walletProblem(error));
-      })
-      .finally(() => {
-        setAsking(false);
-      });
-  };
-  return { asking, problem, ask };
-}
-
-function Intro({ title, text, children }: { title: string; text: string; children: ReactNode }) {
-  return (
-    <section className="hero funded home">
-      <div className="wrap hero-words">
-        <h1>{title}</h1>
-        <p className="meaning">{text}</p>
-        {children}
-      </div>
-    </section>
-  );
 }
 
 function Connect({ choices, connect }: { choices: WalletApp[]; connect: (choice: WalletApp) => Promise<void> }) {
@@ -179,7 +152,7 @@ function PayPeriods({ list, refresh }: { list: List; refresh: () => Promise<void
               </span>
             </span>
             <span className={`badge ${look}`}>{period.closed ? 'Finished' : title}</span>
-            <a href={`/pay/${period.address}`}>Public page</a>
+            <a href={`/employer/${period.address}`}>Open team</a>
           </li>
         );
       })}
@@ -303,7 +276,7 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
         {progress.step === 'sent' && 'Sent. Waiting for the blockchain, usually a few seconds…'}
         {progress.step === 'done' && (
           <>
-            <strong>Your pay period is ready.</strong> <a href={`/pay/${progress.address}`}>See its public page</a>
+            <strong>Your pay period is ready.</strong> <a href={`/employer/${progress.address}`}>Add your team</a>
           </>
         )}
       </p>
@@ -311,19 +284,5 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
         {problem}
       </p>
     </form>
-  );
-}
-
-type FieldProps = { id: string; label: string; note: string; problem?: string; children: ReactNode };
-
-function Field({ id, label, note, problem, children }: FieldProps) {
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {children}
-      <p id={`${id}-note`} className={problem ? 'problem' : 'note'}>
-        {problem ?? note}
-      </p>
-    </div>
   );
 }

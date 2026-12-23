@@ -53,9 +53,13 @@ export function usePayPeriod(address: Address) {
     };
   }, [address, attempt]);
 
-  const tryAgain = () => {
-    setReading({ state: 'loading' });
+  /** Reads again now, and keeps showing the last answer until the new one is here. */
+  const refresh = () => {
     setAttempt((count) => count + 1);
   };
-  return { reading, tryAgain };
+  const tryAgain = () => {
+    setReading({ state: 'loading' });
+    refresh();
+  };
+  return { reading, refresh, tryAgain };
 }

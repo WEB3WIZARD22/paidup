@@ -15,10 +15,11 @@ function contractInLink(): Address | 'none' | 'wrong' {
 }
 
 export function App() {
-  if (/^\/employer\/?$/.test(window.location.pathname)) {
+  const employer = /^\/employer(?:\/([^/]+))?\/?$/.exec(window.location.pathname);
+  if (employer && (!employer[1] || isAddress(employer[1], { strict: false }))) {
     return (
       <Frame>
-        <EmployerPage />
+        <EmployerPage address={employer[1] ? getAddress(employer[1]) : undefined} />
       </Frame>
     );
   }

@@ -85,10 +85,30 @@ export const PAIDUP_ABI = [
     type: 'function',
   },
   {
+    inputs: [
+      { internalType: 'address', name: 'worker', type: 'address' },
+      { internalType: 'bytes32', name: 'agreement', type: 'bytes32' },
+      { internalType: 'uint8[]', name: 'shares', type: 'uint8[]' },
+      { internalType: 'externalEuint64', name: 'encryptedPay', type: 'bytes32' },
+      { internalType: 'bytes', name: 'inputProof', type: 'bytes' },
+    ],
+    name: 'offerPay',
+    outputs: [],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
     inputs: [],
     name: 'payday',
     outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
     stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [{ internalType: 'address', name: 'worker', type: 'address' }],
+    name: 'removeWorker',
+    outputs: [],
+    stateMutability: 'nonpayable',
     type: 'function',
   },
   {

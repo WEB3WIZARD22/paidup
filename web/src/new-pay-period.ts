@@ -1,5 +1,7 @@
 // Checks what an employer typed for a new pay period, before their wallet is asked for anything.
-import { type Address, isAddress, isAddressEqual, zeroAddress } from 'viem';
+import { type Address, isAddressEqual } from 'viem';
+
+import { walletAddressProblem } from './wallet-address.ts';
 
 const DAY = 24 * 60 * 60;
 
@@ -29,12 +31,9 @@ export function checkDraft(draft: Draft, employer: Address, now: number): { prob
   else if (payday > now + 365 * DAY) problems.payday = 'Choose a day within one year.';
 
   const neutralPerson = draft.neutralPerson.trim();
-  if (!isAddress(neutralPerson, { strict: false }) || isAddressEqual(neutralPerson, zeroAddress)) {
-    problems.neutralPerson = 'Enter a wallet address. It starts with 0x and has 40 more letters and numbers.';
-  } else if (!isAddress(neutralPerson)) {
-    // Capital letters in an address work like a spelling check.
-    problems.neutralPerson = 'This address has a typing mistake. Copy it again.';
-  } else if (isAddressEqual(neutralPerson, employer)) {
+  const wrongAddress = walletAddressProblem(neutralPerson);
+  if (wrongAddress) problems.neutralPerson = wrongAddress;
+  else if (isAddressEqual(neutralPerson as Address, employer)) {
     problems.neutralPerson = 'This is your own wallet. Choose someone both sides trust.';
   }
 

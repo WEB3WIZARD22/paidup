@@ -9,6 +9,7 @@ const DAY = 24 * 60 * 60;
 const worker: Worker = {
   address: '0x4f2e00000000000000000000000000000000a91c',
   offerStatus: 2,
+  agreement: '0x',
   tasks: [
     { share: 40, status: 3 },
     { share: 40, status: 3 },

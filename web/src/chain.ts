@@ -1,9 +1,20 @@
 // Everything the website asks the blockchain. Reading needs no wallet and costs nothing.
-import { type Address, createPublicClient, createWalletClient, custom, fallback, http, parseEventLogs } from 'viem';
+import {
+  type Address,
+  type Hex,
+  createPublicClient,
+  createWalletClient,
+  custom,
+  encodeFunctionData,
+  fallback,
+  http,
+  parseEventLogs,
+} from 'viem';
 import { bscTestnet } from 'viem/chains';
 
 import { FACTORY_ABI, PAIDUP_ABI } from './contract.ts';
 import { PAIDUP_FACTORY } from './factory.ts';
+import type { Hidden } from './hide-pay.ts';
 import type { Settings } from './new-pay-period.ts';
 import type { PayPeriod } from './pay-period.ts';
 import type { Connection } from './use-wallet.ts';
@@ -61,6 +72,7 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
         return {
           address: wallet,
           offerStatus: offer.status,
+          agreement: offer.agreement,
           tasks: tasks.map(({ share, status }) => ({ share, status })),
           earned: Number(earned),
           collected: Number(collected),
@@ -96,23 +108,42 @@ export async function readPayPeriodsOf(employer: Address): Promise<PayPeriod[]> 
   return Promise.all(addresses.toReversed().map(readPayPeriod));
 }
 
-/** Asks the employer's wallet to create a pay period, and returns its address once it is on the blockchain. */
-export async function createPayPeriod({ app, account }: Connection, settings: Settings, onSent: () => void) {
-  const { payday, collectionTime, neutralPerson } = settings;
+/** Asks the wallet to send something, and waits until it is on the blockchain. */
+async function send({ app, account }: Connection, to: Address, data: Hex, onSent: () => void = () => undefined) {
   // A free trial run first, so a refusal never costs a fee.
-  const { request } = await client.simulateContract({
-    account,
-    address: PAIDUP_FACTORY,
+  await client.call({ account, to, data });
+  // This refuses to send anything if the wallet is not on BNB testnet.
+  const wallet = createWalletClient({ account, chain: bscTestnet, transport: custom(app.provider) });
+  const hash = await wallet.sendTransaction({ to, data });
+  onSent();
+  const receipt = await client.waitForTransactionReceipt({ hash, confirmations: 2 });
+  if (receipt.status !== 'success') throw new Error('The blockchain refused this.');
+  return receipt;
+}
+
+/** Creates a pay period and returns its address. */
+export async function createPayPeriod(connection: Connection, settings: Settings, onSent: () => void) {
+  const { payday, collectionTime, neutralPerson } = settings;
+  const data = encodeFunctionData({
     abi: FACTORY_ABI,
     functionName: 'createPayPeriod',
     args: [PRIVATE_DOLLAR, BigInt(payday), BigInt(collectionTime), neutralPerson],
   });
-  // This refuses to send anything if the wallet is not on BNB testnet.
-  const wallet = createWalletClient({ account, chain: bscTestnet, transport: custom(app.provider) });
-  const hash = await wallet.writeContract(request);
-  onSent();
-  const receipt = await client.waitForTransactionReceipt({ hash, confirmations: 2 });
-  const [created] = parseEventLogs({ abi: FACTORY_ABI, eventName: 'PayPeriodCreated', logs: receipt.logs });
-  if (receipt.status !== 'success') throw new Error('The blockchain refused to create the pay period.');
+  const { logs } = await send(connection, PAIDUP_FACTORY, data, onSent);
+  const [created] = parseEventLogs({ abi: FACTORY_ABI, eventName: 'PayPeriodCreated', logs });
   return created.args.payPeriod;
+}
+
+type Offer = Hidden & { worker: Address; agreement: Hex; shares: number[] };
+
+/** Puts a worker on the team, with pay that is already hidden. */
+export async function offerPay(connection: Connection, payPeriod: Address, offer: Offer, onSent: () => void) {
+  const { worker, agreement, shares, encryptedPay, inputProof } = offer;
+  const args = [worker, agreement, shares, encryptedPay, inputProof] as const;
+  await send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'offerPay', args }), onSent);
+}
+
+export async function removeWorker(connection: Connection, payPeriod: Address, worker: Address) {
+  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'removeWorker', args: [worker] });
+  await send(connection, payPeriod, data);
 }

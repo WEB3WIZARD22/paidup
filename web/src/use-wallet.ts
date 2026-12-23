@@ -15,8 +15,12 @@ declare global {
   }
 }
 
+/** A problem whose message is already in simple words. */
+export class PlainProblem extends Error {}
+
 /** Says in simple words why the wallet did not do what we asked. */
 export function walletProblem(error: unknown): string {
+  if (error instanceof PlainProblem) return error.message;
   for (let cause = error; cause instanceof Object; cause = 'cause' in cause ? cause.cause : undefined) {
     if (!('code' in cause)) continue;
     if (cause.code === 4001) return 'You said no in your wallet, so nothing happened.';
