@@ -1,6 +1,17 @@
 // Made by `npm run export:web`. Do not edit by hand.
 export const PAIDUP_ABI = [
   {
+    inputs: [
+      { internalType: 'euint64', name: 'seenPay', type: 'bytes32' },
+      { internalType: 'bytes32', name: 'seenAgreement', type: 'bytes32' },
+      { internalType: 'uint8[]', name: 'seenShares', type: 'uint8[]' },
+    ],
+    name: 'accept',
+    outputs: [],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
     inputs: [],
     name: 'acceptedCount',
     outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
@@ -46,6 +57,7 @@ export const PAIDUP_ABI = [
     stateMutability: 'view',
     type: 'function',
   },
+  { inputs: [], name: 'decline', outputs: [], stateMutability: 'nonpayable', type: 'function' },
   {
     inputs: [{ internalType: 'address', name: 'worker', type: 'address' }],
     name: 'earnedBasisPoints',

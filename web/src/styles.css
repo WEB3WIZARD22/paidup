@@ -650,3 +650,163 @@ li svg {
 .proof a {
   font-weight: 600;
 }
+
+/* The worker page. */
+.panel.answer {
+  background: var(--mint);
+}
+.rules dt {
+  font-weight: 600;
+}
+.rules dd + dt {
+  margin-top: 14px;
+}
+.slip {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  margin-block: clamp(0px, 5vw, 88px) clamp(48px, 6vw, 88px);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 10px 0 #021f1c;
+  color: var(--ink);
+}
+.slip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px clamp(20px, 3vw, 28px);
+  border-bottom: 2px dashed var(--line);
+}
+.slip-top strong,
+.slip-top .note {
+  display: block;
+}
+.slip-top .logo {
+  color: var(--green);
+}
+.slip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px clamp(20px, 3vw, 28px) 24px;
+}
+.slip .problem {
+  min-height: 0;
+  margin: 0;
+  color: #a32910;
+}
+.slip-amount {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 124px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--pale);
+  container-type: inline-size;
+}
+.slip-amount > strong {
+  font-family: var(--serif);
+  /* About as wide as the box allows, for any number of letters. */
+  font-size: min(84px, calc(150cqw / var(--letters)));
+  font-variation-settings: 'opsz' 13;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.slip-half {
+  position: absolute;
+  inset: 0 0 50%;
+  overflow: hidden;
+  transition: transform 0.5s ease;
+}
+.slip-half + .slip-half {
+  inset: 50% 0 0;
+}
+.slip-half .hidden-amount {
+  position: absolute;
+  top: 0;
+  height: 124px;
+  border-radius: 0;
+}
+.slip-half + .slip-half .hidden-amount {
+  top: auto;
+  bottom: 0;
+}
+.slip-open .slip-half {
+  transform: translateY(-102%);
+}
+.slip-open .slip-half + .slip-half {
+  transform: translateY(102%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .slip-half {
+    transition: none;
+  }
+}
+.only-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.agreement {
+  margin-block: 18px 0;
+  border-top: 2px solid var(--ink);
+}
+.agreement li {
+  grid-template-columns: minmax(92px, max-content) minmax(0, 1fr);
+  padding-block: 20px;
+  overflow-wrap: anywhere;
+}
+.agreement .share {
+  font-family: var(--serif);
+  font-size: 36px;
+  font-variation-settings: 'opsz' 13;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.agreement div > strong {
+  font-size: 20px;
+}
+.task-status {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: var(--mint);
+  font-weight: 600;
+}
+.task-status::first-letter {
+  text-transform: uppercase;
+}
+.task-status.open {
+  background: var(--pale);
+}
+.task-status.done {
+  background: var(--green);
+  color: #fff;
+}
+.task-status.problem {
+  min-height: 0;
+  background: var(--coral);
+  color: var(--ink);
+}
+.warning {
+  margin-top: 18px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--coral);
+  font-weight: 600;
+}
+.link-to-copy {
+  order: 1;
+  flex: 1 0 100%;
+}
+.link-to-copy input {
+  width: 100%;
+  margin-top: 6px;
+  border: 1.5px solid #72867f;
+}

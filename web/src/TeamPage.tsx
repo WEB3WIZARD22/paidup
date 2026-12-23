@@ -2,9 +2,10 @@ import { type SubmitEvent, useEffect, useState } from 'react';
 import { type Address, isAddressEqual } from 'viem';
 
 import { Funding } from './Funding.tsx';
-import { findAgreement, saveAgreement, writeAgreement } from './agreement.ts';
+import { findAgreement, privateLink, saveAgreement, writeAgreement } from './agreement.ts';
 import { offerPay, removeWorker } from './chain.ts';
 import { hide, prepareEncryption } from './encryption.ts';
+import { type Fresh, WithPayPeriod } from './gates.tsx';
 import {
   MOST_TASKS,
   type TaskDraft,
@@ -15,49 +16,29 @@ import {
 } from './new-worker.ts';
 import { Field, Intro, useAsking } from './parts.tsx';
 import { type PayPeriod, type Worker, duration, moment, shorten, verdict, workerStatus } from './pay-period.ts';
-import { usePayPeriod } from './use-pay-period.ts';
 import type { Connection } from './use-wallet.ts';
 
 /** Where an employer builds the team of one pay period. */
 export function TeamPage({ address, connection }: { address: Address; connection: Connection }) {
-  const { reading, refresh, tryAgain } = usePayPeriod(address);
-
-  if (reading.state === 'loading') {
-    return (
-      <p className="wrap dashboard" role="status">
-        Reading the pay period from the blockchain…
-      </p>
-    );
-  }
-  if (reading.state === 'no connection') {
-    return (
-      <Intro title="Could not check" text="The blockchain did not answer. Check your internet and try again.">
-        <button type="button" onClick={tryAgain}>
-          Try again
-        </button>
-      </Intro>
-    );
-  }
-  if (reading.state === 'not PaidUp') {
-    return <Intro title="Not a PaidUp contract" text="PaidUp did not create this pay period. Check the link." />;
-  }
-  const { period, stale } = reading;
-  if (!isAddressEqual(period.employer as Address, connection.account)) {
-    return (
-      <Intro
-        title="Another wallet’s team"
-        text={`Only the wallet ${shorten(period.employer)} can manage this team. Switch to it in your wallet.`}
-      >
-        <a href={`/pay/${address}`}>See the public page</a>
-      </Intro>
-    );
-  }
-  return <Team period={period} stale={stale} connection={connection} refresh={refresh} />;
+  return (
+    <WithPayPeriod address={address}>
+      {(fresh) =>
+        isAddressEqual(fresh.period.employer as Address, connection.account) ? (
+          <Team {...fresh} connection={connection} />
+        ) : (
+          <Intro
+            title="Another wallet’s team"
+            text={`Only the wallet ${shorten(fresh.period.employer)} can manage this team. Switch to it in your wallet.`}
+          >
+            <a href={`/pay/${address}`}>See the public page</a>
+          </Intro>
+        )
+      }
+    </WithPayPeriod>
+  );
 }
 
-type TeamProps = { period: PayPeriod; stale: boolean; connection: Connection; refresh: () => void };
-
-function Team({ period, stale, connection, refresh }: TeamProps) {
+function Team({ period, stale, connection, refresh }: Fresh & { connection: Connection }) {
   const { look, title, meaning } = verdict(period);
   const canChange = !period.started && period.now < period.payday;
   return (
@@ -132,6 +113,7 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
         </span>
       </span>
       <span>Pay hidden</span>
+      {agreement && <CopyLink name={name} link={privateLink(window.location.origin, period.address, agreement.text)} />}
       {canChange && (
         <button
           type="button"
@@ -173,6 +155,38 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
         </p>
       )}
     </li>
+  );
+}
+
+/** The employer sends this link to the worker themselves. It has the words of the agreement, but not the pay. */
+function CopyLink({ name, link }: { name: string; link: string }) {
+  const [copied, setCopied] = useState<boolean>();
+  return (
+    <>
+      <button
+        type="button"
+        className="plain"
+        aria-label={`Copy the private link for ${name}`}
+        onClick={() => {
+          navigator.clipboard.writeText(link).then(
+            () => {
+              setCopied(true);
+            },
+            () => {
+              setCopied(false);
+            },
+          );
+        }}
+      >
+        {copied ? 'Link copied' : 'Copy private link'}
+      </button>
+      {copied === false && (
+        <label className="link-to-copy">
+          Your browser did not copy it. Copy this link yourself:
+          <input readOnly value={link} />
+        </label>
+      )}
+    </>
   );
 }
 
@@ -232,7 +246,9 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
           },
         );
         setDraft(emptyWorker());
-        setStatus(`${worker.name || shorten(worker.wallet)} is on the team. Only you and they can open the pay.`);
+        setStatus(
+          `${worker.name || shorten(worker.wallet)} is on the team. Now copy their private link and send it only to them.`,
+        );
       } catch (error) {
         setStatus('');
         throw error;

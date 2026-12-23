@@ -93,7 +93,7 @@ void describe('the work agreement', () => {
     assert.equal(findAgreement(fingerprint), undefined);
     saveAgreement(fingerprint, { name: 'Ada', text });
     assert.equal(fingerprintOf(text), fingerprint);
-    assert.deepEqual(findAgreement(fingerprint), { name: 'Ada', tasks: agreement.tasks });
+    assert.deepEqual(findAgreement(fingerprint), { name: 'Ada', text, tasks: agreement.tasks });
     saveAgreement(fingerprint, { name: 'Ada', text: text.replace('100', '90') });
     assert.equal(findAgreement(fingerprint), undefined);
   });

@@ -17,7 +17,8 @@ type Jobs = {
 type Kind = keyof Jobs;
 export type Job = { [K in Kind]: { kind: K } & Jobs[K]['ask'] }[Kind];
 
-export type ToWorker = { id: number; job: Job } | { id: number; signature: Hex } | { id: number; refused: true };
+export type ToWorker =
+  { prepare: true } | { id: number; job: Job } | { id: number; signature: Hex } | { id: number; refused: true };
 export type FromWorker =
   | { downloaded: number }
   | { id: number; sign: TypedDataDefinition }
@@ -55,8 +56,12 @@ function askWallet(id: number, data: TypedDataDefinition) {
   );
 }
 
-/** Starts the background work early, so it is ready when the employer presses the button. */
+/** Gets ready to hide amounts early, while the employer is still typing. Opening amounts does not need this. */
 export function prepareEncryption() {
+  startBackground().postMessage({ prepare: true } satisfies ToWorker);
+}
+
+function startBackground() {
   if (background) return background;
   background = new Worker(new URL('./encryption.worker.ts', import.meta.url), { type: 'module' });
   background.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
@@ -82,7 +87,7 @@ function start<K extends Kind>(job: { kind: K } & Jobs[K]['ask'], sign?: Sign) {
   const id = lastId;
   return new Promise<Jobs[K]['result']>((resolve, reject) => {
     waiting.set(id, { resolve, reject, sign });
-    prepareEncryption().postMessage({ id, job: job as Job } satisfies ToWorker);
+    startBackground().postMessage({ id, job: job as Job } satisfies ToWorker);
   });
 }
 

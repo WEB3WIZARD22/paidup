@@ -1,6 +1,7 @@
 // Everything the website asks the blockchain. Reading needs no wallet and costs nothing.
 import {
   type Address,
+  BaseError,
   type Hex,
   type TypedDataDefinition,
   createPublicClient,
@@ -11,6 +12,7 @@ import {
   http,
   parseAbi,
   parseEventLogs,
+  toFunctionSelector,
 } from 'viem';
 import { bscTestnet } from 'viem/chains';
 
@@ -19,7 +21,7 @@ import { PAIDUP_FACTORY } from './factory.ts';
 import type { Hidden, SignedAnswer } from './encryption.ts';
 import type { Settings } from './new-pay-period.ts';
 import type { PayPeriod } from './pay-period.ts';
-import type { Connection } from './use-wallet.ts';
+import { type Connection, PlainProblem } from './use-wallet.ts';
 
 /** The hackathon's private test dollar. The contract accepts no other. */
 export const PRIVATE_DOLLAR = '0xbD875FBC6048461f703691793049Da082CeF9e78';
@@ -165,6 +167,37 @@ export async function offerPay(connection: Connection, payPeriod: Address, offer
   const { worker, agreement, shares, box, proof } = offer;
   const args = [worker, agreement, shares, box, proof] as const;
   await send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'offerPay', args }), onSent);
+}
+
+/** What the worker looked at. The contract refuses if the offer is different by now. */
+type SeenOffer = { payBox: Hex; agreement: Hex; shares: number[] };
+
+export async function acceptOffer(connection: Connection, payPeriod: Address, seen: SeenOffer, onSent: () => void) {
+  const args = [seen.payBox, seen.agreement, seen.shares] as const;
+  await answerOffer(
+    connection,
+    payPeriod,
+    encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'accept', args }),
+    onSent,
+  );
+}
+
+export async function declineOffer(connection: Connection, payPeriod: Address, onSent: () => void) {
+  await answerOffer(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'decline' }), onSent);
+}
+
+const CHANGED_OFFER = [toFunctionSelector('OfferChanged()'), toFunctionSelector('NoOpenOffer()')];
+
+async function answerOffer(connection: Connection, payPeriod: Address, data: Hex, onSent: () => void) {
+  try {
+    await send(connection, payPeriod, data, onSent);
+  } catch (error) {
+    const reason = error instanceof BaseError ? error.walk((cause) => cause instanceof Error && 'data' in cause) : null;
+    if (reason && 'data' in reason && CHANGED_OFFER.some((name) => name === reason.data)) {
+      throw new PlainProblem('The employer just changed or removed this offer. Look at it again before you answer.');
+    }
+    throw error;
+  }
 }
 
 export async function removeWorker(connection: Connection, payPeriod: Address, worker: Address) {
