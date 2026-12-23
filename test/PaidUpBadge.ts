@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { network } from 'hardhat';
-import { type Address, getAddress, zeroAddress, zeroHash } from 'viem';
+import { type Address, getAddress, toHex, zeroAddress, zeroHash } from 'viem';
 
 // Test dollars have 6 decimals, so $1 is 1_000_000.
 const usd = (dollars: number) => BigInt(dollars) * 1_000_000n;
+
+const NOT_CHECKED = 0;
+const NOT_ENOUGH_MONEY = 1;
+const FULLY_FUNDED = 2;
 
 const NOT_YOURS_TO_READ = { name: 'AclUserDecryptionError' };
 const NOT_PUBLIC = { name: 'AclPublicDecryptionError' };
@@ -48,14 +52,22 @@ void describe('PaidUpBadge', async function () {
     await setPay(badge, sam.account.address, 500);
   }
 
-  // Asks for a check as an outsider, then opens the answer as the employer.
-  async function checkFunding(badge: Badge) {
-    await badge.write.checkFunding({ account: outsider.account });
-    return readAnswer(badge, await badge.read.funded(), employer.account.address);
-  }
+  const openAnswer = async (badge: Badge) => {
+    const { clearValue, checkSignaturesArgs } = await fhevm.helpers.decryptPublicBoolWithSignatures({
+      ebool: await badge.read.funded(),
+    });
+    return { answer: clearValue, proof: checkSignaturesArgs.decryptionProof };
+  };
 
-  const readAnswer = (badge: Badge, ebool: `0x${string}`, user: Address) =>
-    fhevm.helpers.decryptBool({ ebool, contractAddress: badge.address, userAddress: user });
+  const badgeStatus = async (badge: Badge) => (await badge.read.badge())[0];
+
+  // An outsider does every step, because the public badge must not depend on the employer.
+  async function checkAndPublish(badge: Badge) {
+    await badge.write.checkFunding({ account: outsider.account });
+    const { answer, proof } = await openAnswer(badge);
+    await badge.write.publishBadge([answer, proof], { account: outsider.account });
+    return badgeStatus(badge);
+  }
 
   void it('starts empty, with the deployer as the employer', async function () {
     const badge = await deploy();
@@ -145,31 +157,31 @@ void describe('PaidUpBadge', async function () {
     }
   });
 
-  void it('says yes when the locked amount covers the total pay', async function () {
+  void it('shows Fully funded when the locked amount covers the total pay', async function () {
     const badge = await deploy();
     await setExampleTeam(badge);
 
     await setLockedAmount(badge, 1000);
-    assert.equal(await checkFunding(badge), true);
+    assert.equal(await checkAndPublish(badge), FULLY_FUNDED);
     await setLockedAmount(badge, 1500);
-    assert.equal(await checkFunding(badge), true);
+    assert.equal(await checkAndPublish(badge), FULLY_FUNDED);
   });
 
-  void it('says no when the locked amount is too small, even by the smallest unit', async function () {
+  void it('shows Not enough money when the locked amount is too small, even by the smallest unit', async function () {
     const badge = await deploy();
     await setExampleTeam(badge);
 
     await setLockedAmount(badge, 700);
-    assert.equal(await checkFunding(badge), false);
+    assert.equal(await checkAndPublish(badge), NOT_ENOUGH_MONEY);
     await setLockedUnits(badge, usd(1000) - 1n);
-    assert.equal(await checkFunding(badge), false);
+    assert.equal(await checkAndPublish(badge), NOT_ENOUGH_MONEY);
   });
 
-  void it('says no when nothing has been locked', async function () {
+  void it('shows Not enough money when nothing has been locked', async function () {
     const badge = await deploy();
     await setExampleTeam(badge);
 
-    assert.equal(await checkFunding(badge), false);
+    assert.equal(await checkAndPublish(badge), NOT_ENOUGH_MONEY);
   });
 
   void it('uses the new pay, not the old pay, after a change', async function () {
@@ -178,10 +190,10 @@ void describe('PaidUpBadge', async function () {
     await setLockedAmount(badge, 1000);
 
     await setPay(badge, ada.account.address, 201);
-    assert.equal(await checkFunding(badge), false);
+    assert.equal(await checkAndPublish(badge), NOT_ENOUGH_MONEY);
     await setPay(badge, ada.account.address, 100);
     await setLockedAmount(badge, 900);
-    assert.equal(await checkFunding(badge), true);
+    assert.equal(await checkAndPublish(badge), FULLY_FUNDED);
   });
 
   void it('is not fooled by huge pay amounts', async function () {
@@ -191,35 +203,116 @@ void describe('PaidUpBadge', async function () {
     await setPayUnits(badge, tunde.account.address, 1n);
 
     await setLockedUnits(badge, biggestPay);
-    assert.equal(await checkFunding(badge), false);
+    assert.equal(await checkAndPublish(badge), NOT_ENOUGH_MONEY);
   });
 
-  void it('clears the answer when pay or the locked amount changes', async function () {
+  void it('clears the badge when pay or the locked amount changes', async function () {
     const badge = await deploy();
     await setExampleTeam(badge);
     await setLockedAmount(badge, 1000);
 
-    await checkFunding(badge);
-    assert.notEqual(await badge.read.funded(), zeroHash);
+    assert.equal(await checkAndPublish(badge), FULLY_FUNDED);
     await setPay(badge, ada.account.address, 250);
+    assert.deepEqual(await badge.read.badge(), [NOT_CHECKED, 0n]);
     assert.equal(await badge.read.funded(), zeroHash);
 
-    await checkFunding(badge);
-    assert.notEqual(await badge.read.funded(), zeroHash);
+    assert.equal(await checkAndPublish(badge), NOT_ENOUGH_MONEY);
     await setLockedAmount(badge, 1050);
+    assert.deepEqual(await badge.read.badge(), [NOT_CHECKED, 0n]);
     assert.equal(await badge.read.funded(), zeroHash);
   });
 
-  void it('keeps the answer hidden from everyone except the employer for now', async function () {
+  void it('records when the check happened', async function () {
+    const badge = await deploy();
+    await setExampleTeam(badge);
+    await badge.write.checkFunding();
+    const { timestamp } = await (await viem.getPublicClient()).getBlock();
+
+    assert.deepEqual(await badge.read.badge(), [NOT_CHECKED, timestamp]);
+  });
+
+  void it('publishes only the yes or no, and keeps every amount hidden', async function () {
     const badge = await deploy();
     await setExampleTeam(badge);
     await setLockedAmount(badge, 1000);
-    await checkFunding(badge);
-    const answer = await badge.read.funded();
+    assert.equal(await checkAndPublish(badge), FULLY_FUNDED);
 
-    await assert.rejects(readAnswer(badge, answer, ada.account.address), NOT_YOURS_TO_READ);
-    await assert.rejects(readAnswer(badge, answer, outsider.account.address), NOT_YOURS_TO_READ);
-    await assert.rejects(fhevm.helpers.decryptPublicBool({ ebool: answer }), NOT_PUBLIC);
+    const amounts = [await badge.read.lockedAmount()];
+    for (const worker of await badge.read.workers()) amounts.push(await badge.read.payOf([worker]));
+    assert.equal(amounts.length, 4);
+    for (const euint64 of amounts) {
+      await assert.rejects(fhevm.helpers.decryptPublicUint64({ euint64 }), NOT_PUBLIC);
+      await assert.rejects(read(badge, euint64, outsider.account.address), NOT_YOURS_TO_READ);
+    }
+  });
+
+  void it('keeps the total pay hidden from everyone', async function () {
+    const badge = await deploy();
+    await setExampleTeam(badge);
+    await setLockedAmount(badge, 1000);
+    await checkAndPublish(badge);
+
+    // The contract never hands out the total, so read it straight from storage, as a snooper could.
+    const client = await viem.getPublicClient();
+    const totals: `0x${string}`[] = [];
+    for (let slot = 0; slot < 10; slot++) {
+      const value = await client.getStorageAt({ address: badge.address, slot: toHex(slot) });
+      if (value === undefined) continue;
+      const clear = await fhevm.cleartextDb.readUint128({ euint128: value }).catch(() => undefined);
+      if (clear === usd(1000)) totals.push(value);
+    }
+    assert.equal(totals.length, 1);
+    const [euint128] = totals;
+
+    await assert.rejects(fhevm.helpers.decryptPublicUint128({ euint128 }), NOT_PUBLIC);
+    for (const { account } of [ada, outsider]) {
+      await assert.rejects(
+        fhevm.helpers.decryptUint128({ euint128, contractAddress: badge.address, userAddress: account.address }),
+        NOT_YOURS_TO_READ,
+      );
+    }
+  });
+
+  void it('rejects a fake answer', async function () {
+    const badge = await deploy();
+    await setExampleTeam(badge);
+    await setLockedAmount(badge, 700);
+    await badge.write.checkFunding();
+    const { answer, proof } = await openAnswer(badge);
+    assert.equal(answer, false);
+
+    await assert.rejects(badge.write.publishBadge([true, proof]), /KMSInvalidSigner/);
+    await assert.rejects(badge.write.publishBadge([true, '0x']), /EmptyDecryptionProof/);
+    assert.equal(await badgeStatus(badge), NOT_CHECKED);
+  });
+
+  void it('rejects a genuine but old answer', async function () {
+    const badge = await deploy();
+    await setExampleTeam(badge);
+    await setLockedAmount(badge, 1000);
+    await badge.write.checkFunding();
+    const old = await openAnswer(badge);
+    assert.equal(old.answer, true);
+
+    await setLockedAmount(badge, 700);
+    await viem.assertions.revertWithCustomError(badge.write.publishBadge([true, old.proof]), badge, 'NothingToPublish');
+    await badge.write.checkFunding();
+    await assert.rejects(badge.write.publishBadge([true, old.proof]), /KMSInvalidSigner/);
+    assert.equal(await badgeStatus(badge), NOT_CHECKED);
+  });
+
+  void it('does not let anyone reset a published badge by checking again', async function () {
+    const badge = await deploy();
+    await setExampleTeam(badge);
+    await setLockedAmount(badge, 1000);
+    assert.equal(await checkAndPublish(badge), FULLY_FUNDED);
+
+    await viem.assertions.revertWithCustomError(
+      badge.write.checkFunding({ account: outsider.account }),
+      badge,
+      'AlreadyChecked',
+    );
+    assert.equal(await badgeStatus(badge), FULLY_FUNDED);
   });
 
   void it('refuses to check a project with no workers', async function () {

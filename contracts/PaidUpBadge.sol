@@ -4,13 +4,19 @@ pragma solidity ^0.8.24;
 import {FHE, ebool, euint64, euint128, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaBscConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
-/// @title PaidUp badge (stage 1, part 2: compare the hidden numbers)
-/// @notice Checks whether the hidden locked amount covers the workers' total hidden pay. The answer is still hidden:
-/// only the employer can read it until part 3 publishes it. TEST VERSION: test networks only.
+/// @title PaidUp badge
+/// @notice Shows the public whether the hidden locked amount covers the workers' total hidden pay. Only that yes or no
+/// is ever made public, never an amount. TEST VERSION: test networks only.
 /// @dev Amounts use 6 decimals, so $1 is 1_000_000.
 /// The locked amount is only a number typed by the employer for now. It does not hold any tokens, so it proves
 /// nothing about real funding until it is replaced by a real token transfer.
 contract PaidUpBadge is ZamaBscConfig {
+    enum Status {
+        NotChecked,
+        NotEnoughMoney,
+        FullyFunded
+    }
+
     /// @notice The project that hires and pays the workers.
     address public immutable employer;
 
@@ -24,10 +30,15 @@ contract PaidUpBadge is ZamaBscConfig {
     /// @dev Empty until someone checks, and emptied again whenever pay or the locked amount changes.
     ebool private _funded;
 
+    Status private _status;
+    uint256 private _checkedAt;
+
     error TestNetworksOnly();
     error OnlyEmployer();
     error InvalidWorker();
     error NoWorkers();
+    error AlreadyChecked();
+    error NothingToPublish();
 
     modifier onlyEmployer() {
         if (msg.sender != employer) revert OnlyEmployer();
@@ -58,7 +69,7 @@ contract PaidUpBadge is ZamaBscConfig {
 
         _pay[worker] = pay;
         _totalPay = total;
-        _funded = ebool.wrap(0);
+        _clearBadge();
 
         FHE.allowThis(total);
 
@@ -71,24 +82,46 @@ contract PaidUpBadge is ZamaBscConfig {
     function setLockedAmount(externalEuint64 encryptedAmount, bytes calldata inputProof) external onlyEmployer {
         euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
         _lockedAmount = amount;
-        _funded = ebool.wrap(0);
+        _clearBadge();
 
         FHE.allowThis(amount);
         FHE.allow(amount, employer);
     }
 
-    /// @notice Compares the hidden locked amount with the total hidden pay. Anyone can ask for this check.
+    /// @notice Step 1: compares the hidden locked amount with the total hidden pay. Anyone can ask for this check.
+    /// @dev Only the yes or no is made public. A repeat check is refused because the answer cannot have changed, and so
+    /// that nobody can keep resetting a published badge.
     function checkFunding() external {
         if (_workers.length == 0) revert NoWorkers();
+        if (FHE.isInitialized(_funded)) revert AlreadyChecked();
 
         ebool result = FHE.ge(_lockedAmount, _totalPay);
         _funded = result;
+        _checkedAt = block.timestamp;
 
         FHE.allowThis(result);
-        FHE.allow(result, employer);
+        FHE.makePubliclyDecryptable(result);
     }
 
-    /// @notice Returns the locked box holding the yes or no answer. It is zero when a new check is needed.
+    /// @notice Step 2: publishes the opened answer. Anyone can send it, but it must carry Zama's signatures.
+    /// @param isFunded The opened yes or no answer.
+    /// @param proof Zama's signatures, which prove that the answer belongs to the latest check.
+    function publishBadge(bool isFunded, bytes calldata proof) external {
+        if (!FHE.isInitialized(_funded)) revert NothingToPublish();
+
+        bytes32[] memory handles = new bytes32[](1);
+        handles[0] = ebool.unwrap(_funded);
+        FHE.checkSignatures(handles, abi.encode(isFunded), proof);
+
+        _status = isFunded ? Status.FullyFunded : Status.NotEnoughMoney;
+    }
+
+    /// @notice Returns the public badge, and when the numbers were compared (zero if a new check is needed).
+    function badge() external view returns (Status status, uint256 checkedAt) {
+        return (_status, _checkedAt);
+    }
+
+    /// @notice Returns the box holding the yes or no answer. It is zero when a new check is needed.
     function funded() external view returns (ebool) {
         return _funded;
     }
@@ -106,5 +139,12 @@ contract PaidUpBadge is ZamaBscConfig {
     /// @notice Returns the workers' wallet addresses, which are public in this version.
     function workers() external view returns (address[] memory) {
         return _workers;
+    }
+
+    /// @dev Used whenever pay or the locked amount changes, so an old answer is never shown for new numbers.
+    function _clearBadge() private {
+        _funded = ebool.wrap(0);
+        _status = Status.NotChecked;
+        _checkedAt = 0;
     }
 }
