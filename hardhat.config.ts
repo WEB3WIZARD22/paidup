@@ -8,8 +8,15 @@ export default defineConfig({
   plugins: [hardhatToolboxViemPlugin, fhevmPlugin, templateTasks],
   solidity: {
     profiles: {
+      // The optimizer makes PaidUp small enough to fit inside its factory. Tests use the same settings as the testnet.
       default: {
         version: '0.8.27',
+        settings: {
+          optimizer: {
+            enabled: true,
+            runs: 200,
+          },
+        },
       },
       production: {
         version: '0.8.27',

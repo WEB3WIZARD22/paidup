@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { bscTestnet as zamaBscTestnet, sepolia as zamaSepolia } from '@fhevm/sdk/chains';
 import { createFhevmClient, setFhevmRuntimeConfig } from '@fhevm/sdk/viem';
-import { artifacts, network } from 'hardhat';
+import { network } from 'hardhat';
 import {
   type Address,
   type Hash,
@@ -31,6 +31,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
 
+import { PAIDUP_FACTORY } from '../web/src/factory.js';
 import { getEncryptionFiles } from './encryption-files.js';
 
 const BNB_TESTNET = 97;
@@ -52,7 +53,7 @@ const TIME_NEEDED_TO_START = 8n * MINUTE;
 const TIME_TO_COLLECT = 7n * 24n * 60n * MINUTE;
 
 // Gas needed, with some extra to spare: for your own wallet, depending on how far the run is, and for the others.
-const GAS_FOR_YOU = { new: 13_000_000n, offers: 7_500_000n, tasks: 2_500_000n };
+const GAS_FOR_YOU = { new: 11_000_000n, offers: 7_500_000n, tasks: 2_500_000n };
 const GAS_FOR = { Ada: 3_000_000n, Tunde: 2_600_000n, Neutral: 200_000n };
 
 const usd = (dollars: number) => BigInt(dollars) * 1_000_000n;
@@ -71,22 +72,9 @@ const TEAM = [
 ] as const;
 const TOTAL = usd(500);
 
-// The biggest contract these networks accept, in bytes.
-const MAX_CONTRACT_SIZE = 24_576;
-
 function stop(reason: string): never {
   console.error(`\nSTOPPED: ${reason}`);
   process.exit(1);
-}
-
-// Read once at the start, so another command that rebuilds the contracts cannot change what goes online later.
-const build = await artifacts.readArtifact('PaidUp');
-const contractSize = build.deployedBytecode.length / 2 - 1;
-if (contractSize > MAX_CONTRACT_SIZE) {
-  stop(
-    `this build of the contract is ${String(contractSize)} bytes, but the limit is ${String(MAX_CONTRACT_SIZE)}. ` +
-      'The coverage check makes builds like this. Wait until it finishes, then run this again. Nothing was spent.',
-  );
 }
 
 const { fhevm, networkHelpers, viem } = await network.create();
@@ -100,6 +88,13 @@ const confirmations = isTestnet ? 3 : 1;
 const gasPrice = isTestnet ? 100_000_000n : (await publicClient.getGasPrice()) * 2n;
 const link = (address: Address) => (isTestnet ? `${EXPLORER}/address/${address}` : address);
 const chainTime = async () => (await publicClient.getBlock()).timestamp;
+
+async function getFactory() {
+  if (!isTestnet) return viem.deployContract('PaidUpFactory');
+  if (!PAIDUP_FACTORY) stop('there is no factory on BNB testnet yet. Run `npm run factory:testnet` first.');
+  return viem.getContractAt('PaidUpFactory', PAIDUP_FACTORY);
+}
+const factory = await getFactory();
 
 async function createTestnetEncryption() {
   console.log('Getting the encryption files. The first time is a 4.6 MB download, which can take several minutes.');
@@ -165,8 +160,9 @@ async function getToken() {
 }
 const token = await getToken();
 
-const nonce = await publicClient.getTransactionCount({ address: employerAddress });
-const paidUpAddress = unfinished?.address ?? getContractAddress({ from: employerAddress, nonce: BigInt(nonce) });
+// The factory's next pay period always gets this address, so the pay can be hidden for it in advance.
+const nonce = await publicClient.getTransactionCount({ address: factory.address });
+const paidUpAddress = unfinished?.address ?? getContractAddress({ from: factory.address, nonce: BigInt(nonce) });
 
 async function throwawayWallet(role: string) {
   const message = `PaidUp test run: make the throwaway wallet for ${role}.\nContract: ${paidUpAddress}`;
@@ -223,16 +219,19 @@ console.log(`\n2. ${unfinished ? 'Carrying on with the earlier contract' : 'Putt
 mkdirSync('tmp', { recursive: true });
 writeFileSync(progressFile, paidUpAddress);
 if (!unfinished) {
-  const { contractAddress } = await finish(
-    'The contract is online',
-    employer.deployContract({
-      abi: build.abi,
-      bytecode: build.bytecode,
-      args: [token.address, (await chainTime()) + TIME_TO_PAYDAY, TIME_TO_COLLECT, neutral.account.address],
-    }),
+  await finish(
+    'The factory created the pay period',
+    factory.write.createPayPeriod([
+      token.address,
+      (await chainTime()) + TIME_TO_PAYDAY,
+      TIME_TO_COLLECT,
+      neutral.account.address,
+    ]),
   );
-  if (!contractAddress || !isAddressEqual(contractAddress, paidUpAddress)) {
-    stop('the wallet was used by something else during this run. Please run it again.');
+  // Someone else could have used the factory in between, and then this address is theirs.
+  const made = await factory.read.payPeriodsOf([employerAddress]);
+  if (!made.some((address) => isAddressEqual(address, paidUpAddress))) {
+    stop('someone else used the factory at the same moment. Please run this again.');
   }
 }
 const paidUp = await viem.getContractAt('PaidUp', paidUpAddress);
@@ -270,6 +269,9 @@ const results: boolean[] = [];
 function check(label: string, correct: boolean) {
   results.push(correct);
   console.log(`   ${correct ? 'PASSED' : 'FAILED'}: ${label}`);
+}
+if (isTestnet || !unfinished) {
+  check('The factory recognises this pay period', await factory.read.isPayPeriod([paidUp.address]));
 }
 async function checkCannotOpen(who: string, hidden: Hex, user: Helper) {
   let refused = false;
