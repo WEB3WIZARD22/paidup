@@ -35,6 +35,7 @@
     "chain": "hardhat node --network hardhatMainnet",
     "clean": "rimraf ./artifacts ./cache ./coverage ./dist ./ignition/deployments ./*.tsbuildinfo",
     "compile": "hardhat build",
+    "export:web": "hardhat run scripts/export-contract.ts",
     "deploy:localhost": "hardhat ignition deploy --network localhost ignition/modules/FHECounter.ts",
     "deploy:sepolia": "hardhat ignition deploy --network sepolia ignition/modules/FHECounter.ts",
     "lint": "npm run lint:ts && npm run prettier:check",
