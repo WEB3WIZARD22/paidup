@@ -9,6 +9,8 @@ export type Worker = {
   offerStatus: number;
   /** The fingerprint of the work agreement. */
   agreement: `0x${string}`;
+  /** The locked box that holds this worker's pay. */
+  payBox: `0x${string}`;
   tasks: Task[];
   /** Hundredths of a percent, like in the contract. */
   earned: number;
@@ -28,6 +30,8 @@ export type PayPeriod = {
   acceptedCount: number;
   badge: number;
   checkedAt: number;
+  /** The box that holds the locked amount. It is all zeros while nothing is locked. */
+  lockedBox: `0x${string}`;
   workers: Worker[];
   now: number;
 };

@@ -1,7 +1,8 @@
 // Checks what an employer typed for a new worker, before anything is hidden or sent.
-import { type Address, getAddress, isAddressEqual, parseUnits } from 'viem';
+import { type Address, getAddress, isAddressEqual } from 'viem';
 
 import type { AgreedTask } from './agreement.ts';
+import { readDollars } from './dollars.ts';
 import type { PayPeriod } from './pay-period.ts';
 import { walletAddressProblem } from './wallet-address.ts';
 
@@ -12,13 +13,6 @@ export type TaskDraft = { id: number; task: string; doneWhen: string; proof: str
 export type WorkerDraft = { name: string; wallet: string; pay: string; tasks: TaskDraft[] };
 export type WorkerProblems = { wallet?: string; pay?: string; tasks?: string };
 export type NewWorker = { name: string; wallet: Address; pay: bigint; tasks: AgreedTask[] };
-
-/** Reads an amount like 200, 1,000 or 99.50 as the smallest units of the test dollar, or `undefined` if it is unclear. */
-export function readDollars(text: string) {
-  const amount = text.trim().replace(/^\$\s*/, '');
-  if (!/^(\d{1,9}|\d{1,3}(,\d{3}){1,2})(\.\d{1,6})?$/.test(amount)) return undefined;
-  return parseUnits(amount.replaceAll(',', ''), 6);
-}
 
 const readShare = (text: string) => (/^\d{1,3}$/.test(text.trim()) ? Number(text) : 0);
 

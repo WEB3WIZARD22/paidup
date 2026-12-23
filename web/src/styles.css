@@ -255,6 +255,12 @@ label {
   margin-bottom: 8px;
   font-weight: 600;
 }
+.example {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
 .dashboard {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
@@ -301,7 +307,7 @@ label {
   font-size: clamp(44px, 5.4vw, 64px);
 }
 .team-main > div > a,
-.team aside > a {
+.team aside a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -314,7 +320,37 @@ label {
   gap: 40px;
 }
 .team aside {
-  flex: 1 1 300px;
+  flex: 1 1 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.funding form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.funding button {
+  width: 100%;
+}
+.funding button + .note {
+  margin-top: 6px;
+}
+.amounts {
+  border-top: 1.5px solid var(--line);
+}
+.amounts div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 8px;
+  border-bottom: 1.5px solid var(--line);
+}
+.amounts dd {
+  font-size: 21px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .panel.funded {
   background: var(--green);
@@ -322,6 +358,10 @@ label {
 }
 .panel.short {
   background: var(--coral);
+}
+.panel.funded dt,
+.panel.short dt {
+  color: inherit;
 }
 .panel dt {
   font-weight: 600;

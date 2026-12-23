@@ -1,0 +1,138 @@
+// Runs Zama's kit in the background. The keys that open amounts are made here, stay here and are never saved.
+import { bscTestnet as zamaBscTestnet, sepolia as zamaSepolia } from '@fhevm/sdk/chains';
+import { createFhevmDecryptClient, createFhevmEncryptClient, setFhevmRuntimeConfig } from '@fhevm/sdk/viem';
+import { type Address, type Hex, type TypedDataDefinition, createPublicClient, http } from 'viem';
+import { bscTestnet, sepolia } from 'viem/chains';
+
+import { getEncryptionFiles } from './encryption-files.ts';
+import type { FromWorker, Job, ToWorker } from './encryption.ts';
+
+const DAY = 24 * 60 * 60;
+const TRIES = 4;
+
+const answer = (message: FromWorker) => {
+  self.postMessage(message);
+};
+
+setFhevmRuntimeConfig({ singleThread: true });
+const publicClient = createPublicClient({
+  chain: bscTestnet,
+  transport: http('https://bsc-testnet-dataseed.bnbchain.org'),
+});
+
+async function startHiding() {
+  const fheEncryptionKey = await getEncryptionFiles(zamaBscTestnet.fhevm.relayerUrl, bscTestnet.id, (percent) => {
+    answer({ downloaded: percent });
+  });
+  return createFhevmEncryptClient({
+    publicClient,
+    chain: zamaBscTestnet,
+    options: {
+      fheEncryptionKey,
+      // Zama's kit checks its files against Ethereum's test network. This only reads from it.
+      keyVerification: {
+        chain: zamaSepolia,
+        client: createPublicClient({ chain: sepolia, transport: http('https://ethereum-sepolia-rpc.publicnode.com') }),
+      },
+    },
+  });
+}
+
+let hiding: ReturnType<typeof startHiding> | undefined;
+function getReadyToHide() {
+  hiding ??= startHiding().catch((error: unknown) => {
+    // The next try starts again.
+    hiding = undefined;
+    throw error;
+  });
+  return hiding;
+}
+
+/** Opening needs no big download. */
+const opening = createFhevmDecryptClient({ publicClient, chain: zamaBscTestnet });
+
+const signatures = new Map<number, { resolve: (signature: Hex) => void; reject: (reason: Error) => void }>();
+
+/** The wallet lives in the page, so the page has to ask it. */
+const askPageToSign = (id: number, data: TypedDataDefinition) =>
+  new Promise<Hex>((resolve, reject) => {
+    signatures.set(id, { resolve, reject });
+    answer({ id, sign: data });
+  });
+
+async function makePermit(id: number, user: Address, contracts: Address[]) {
+  const transportKeyPair = await opening.generateTransportKeyPair();
+  const signedPermit = await opening.signLegacyDecryptionPermit({
+    contractAddresses: contracts,
+    startTimestamp: Math.floor(Date.now() / 1000) - 300,
+    durationSeconds: DAY,
+    signerAddress: user,
+    signer: { signTypedData: (data: TypedDataDefinition) => askPageToSign(id, data) },
+    transportKeyPair,
+  });
+  return { transportKeyPair, signedPermit, until: Date.now() + (DAY - 600) * 1000 };
+}
+
+const permits = new Map<string, Awaited<ReturnType<typeof makePermit>>>();
+async function getPermit(id: number, user: Address, contracts: Address[]) {
+  const name = [user, ...contracts].join();
+  const known = permits.get(name);
+  if (known && known.until > Date.now()) return known;
+  const permit = await makePermit(id, user, contracts);
+  permits.set(name, permit);
+  return permit;
+}
+
+/** Zama's service can need a few seconds before it knows a number that was just made. */
+async function patiently<T>(work: () => Promise<T>) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await work();
+    } catch (error) {
+      if (attempt === TRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
+}
+
+async function run(id: number, job: Job) {
+  if (job.kind === 'hide') {
+    const { amount, contract, user } = job;
+    const ready = await getReadyToHide();
+    const { encryptedValue, inputProof } = await ready.encryptValue({
+      value: { type: 'uint64', value: amount },
+      contractAddress: contract,
+      userAddress: user,
+    });
+    return { box: encryptedValue, proof: inputProof };
+  }
+  if (job.kind === 'open') {
+    const { transportKeyPair, signedPermit } = await getPermit(id, job.user, job.contracts);
+    const pairs = job.boxes.map(({ box, contract }) => ({ encryptedValue: box, contractAddress: contract }));
+    const opened = await patiently(() => opening.decryptValuesFromPairs({ pairs, transportKeyPair, signedPermit }));
+    return opened.map(({ value }) => BigInt(value));
+  }
+  const { clearValues, checkSignaturesArgs } = await patiently(() =>
+    opening.decryptPublicValuesWithSignatures({ encryptedValues: [job.box] }),
+  );
+  return { yes: clearValues[0].value === true, proof: checkSignaturesArgs.decryptionProof };
+}
+
+self.addEventListener('message', ({ data }: MessageEvent<ToWorker>) => {
+  const { id } = data;
+  if ('signature' in data) signatures.get(id)?.resolve(data.signature);
+  else if ('refused' in data) signatures.get(id)?.reject(new Error('The wallet did not sign.'));
+  else {
+    run(id, data.job)
+      .then((result) => {
+        answer({ id, result });
+      })
+      .catch((error: unknown) => {
+        answer({ id, problem: String(error) });
+      })
+      .finally(() => signatures.delete(id));
+  }
+});
+
+// The download starts now, while the employer is still typing. A problem is only shown once the files are needed.
+getReadyToHide().catch(() => undefined);

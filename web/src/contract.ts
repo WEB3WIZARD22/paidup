@@ -17,6 +17,7 @@ export const PAIDUP_ABI = [
     stateMutability: 'view',
     type: 'function',
   },
+  { inputs: [], name: 'checkFunding', outputs: [], stateMutability: 'nonpayable', type: 'function' },
   {
     inputs: [],
     name: 'closed',
@@ -56,6 +57,20 @@ export const PAIDUP_ABI = [
     inputs: [],
     name: 'employer',
     outputs: [{ internalType: 'address', name: '', type: 'address' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [],
+    name: 'funded',
+    outputs: [{ internalType: 'ebool', name: '', type: 'bytes32' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [],
+    name: 'lockedAmount',
+    outputs: [{ internalType: 'euint64', name: '', type: 'bytes32' }],
     stateMutability: 'view',
     type: 'function',
   },
@@ -105,6 +120,16 @@ export const PAIDUP_ABI = [
     type: 'function',
   },
   {
+    inputs: [
+      { internalType: 'bool', name: 'isFunded', type: 'bool' },
+      { internalType: 'bytes', name: 'proof', type: 'bytes' },
+    ],
+    name: 'publishBadge',
+    outputs: [],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
     inputs: [{ internalType: 'address', name: 'worker', type: 'address' }],
     name: 'removeWorker',
     outputs: [],
@@ -139,6 +164,7 @@ export const PAIDUP_ABI = [
     stateMutability: 'view',
     type: 'function',
   },
+  { inputs: [], name: 'unlockFunds', outputs: [], stateMutability: 'nonpayable', type: 'function' },
   {
     inputs: [],
     name: 'workers',

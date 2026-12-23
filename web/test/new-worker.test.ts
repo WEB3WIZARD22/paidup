@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import { findAgreement, fingerprintOf, saveAgreement, writeAgreement } from '../src/agreement.ts';
-import { type TaskDraft, type WorkerDraft, checkWorker, readDollars, sharesNote } from '../src/new-worker.ts';
+import { readDollars, writeDollars } from '../src/dollars.ts';
+import { type TaskDraft, type WorkerDraft, checkWorker, sharesNote } from '../src/new-worker.ts';
 
 const EMPLOYER = '0x7fB1e8F7221755d10AbB0404d6F0Eb13af939742';
 const NEUTRAL = '0x001eF9d31fC1448cdB97EE8F356bF890E511eA9e';
@@ -38,6 +39,9 @@ void describe('a new worker', () => {
     assert.equal(readDollars('0.000001'), 1n);
     for (const unclear of ['', '1,5', '10,00', '-5', '1e3', '1.0000001', '1 000', 'ten', '1234567890']) {
       assert.equal(readDollars(unclear), undefined, unclear);
+    }
+    for (const amount of ['0', '7', '99.50', '1,000', '1,234,567.000001', '100,000']) {
+      assert.equal(writeDollars(readDollars(amount) ?? -1n), amount);
     }
     assert.match(problems({ pay: '0' }).pay ?? '', /above zero/);
   });

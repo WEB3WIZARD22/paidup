@@ -1,0 +1,103 @@
+// Hides and opens amounts in this browser. The work happens in the background, because it would freeze the page.
+import type { Address, Hex, TypedDataDefinition } from 'viem';
+
+import { PlainProblem } from './use-wallet.ts';
+
+/** A number that is locked in a box on the blockchain, and the contract that holds it. */
+export type Box = { box: Hex; contract: Address };
+export type Hidden = { box: Hex; proof: Hex };
+/** Zama's signed answer to a yes or no question that everyone may open. */
+export type SignedAnswer = { yes: boolean; proof: Hex };
+
+type Jobs = {
+  hide: { ask: { amount: bigint; contract: Address; user: Address }; result: Hidden };
+  open: { ask: { boxes: Box[]; contracts: Address[]; user: Address }; result: bigint[] };
+  openAnswer: { ask: { box: Hex }; result: SignedAnswer };
+};
+type Kind = keyof Jobs;
+export type Job = { [K in Kind]: { kind: K } & Jobs[K]['ask'] }[Kind];
+
+export type ToWorker = { id: number; job: Job } | { id: number; signature: Hex } | { id: number; refused: true };
+export type FromWorker =
+  | { downloaded: number }
+  | { id: number; sign: TypedDataDefinition }
+  | { id: number; result: Jobs[Kind]['result'] }
+  | { id: number; problem: string };
+
+type Sign = (data: TypedDataDefinition) => Promise<Hex>;
+type Waiting = { resolve: (result: never) => void; reject: (problem: unknown) => void; sign?: Sign };
+
+const waiting = new Map<number, Waiting>();
+let background: Worker | undefined;
+let lastId = 0;
+let downloaded = 0;
+let onDownload: ((percent: number) => void) | undefined;
+
+function fail(id: number, reason: string) {
+  console.warn('The encryption did not work', reason);
+  const words = 'Zama’s encryption service did not answer. Check your internet, then try again.';
+  waiting.get(id)?.reject(new PlainProblem(words));
+  waiting.delete(id);
+}
+
+function askWallet(id: number, data: TypedDataDefinition) {
+  const job = waiting.get(id);
+  if (!job?.sign) return;
+  job.sign(data).then(
+    (signature) => {
+      background?.postMessage({ id, signature } satisfies ToWorker);
+    },
+    (error: unknown) => {
+      background?.postMessage({ id, refused: true } satisfies ToWorker);
+      waiting.delete(id);
+      job.reject(error);
+    },
+  );
+}
+
+/** Starts the background work early, so it is ready when the employer presses the button. */
+export function prepareEncryption() {
+  if (background) return background;
+  background = new Worker(new URL('./encryption.worker.ts', import.meta.url), { type: 'module' });
+  background.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
+    if ('downloaded' in data) {
+      downloaded = data.downloaded;
+      onDownload?.(downloaded);
+    } else if ('sign' in data) {
+      askWallet(data.id, data.sign);
+    } else if ('result' in data) {
+      waiting.get(data.id)?.resolve(data.result as never);
+      waiting.delete(data.id);
+    } else fail(data.id, data.problem);
+  });
+  background.addEventListener('error', ({ message }) => {
+    background = undefined;
+    for (const id of waiting.keys()) fail(id, message);
+  });
+  return background;
+}
+
+function start<K extends Kind>(job: { kind: K } & Jobs[K]['ask'], sign?: Sign) {
+  lastId += 1;
+  const id = lastId;
+  return new Promise<Jobs[K]['result']>((resolve, reject) => {
+    waiting.set(id, { resolve, reject, sign });
+    prepareEncryption().postMessage({ id, job: job as Job } satisfies ToWorker);
+  });
+}
+
+/**
+ * Hides an amount that `user` will send to `contract`. Nobody else can use it, and it works nowhere else.
+ * `onProgress` hears how much of the encryption file has arrived, but only while it is still downloading.
+ */
+export function hide(amount: bigint, contract: Address, user: Address, onProgress: (percent: number) => void) {
+  onDownload = onProgress;
+  if (downloaded > 0 && downloaded < 100) onProgress(downloaded);
+  return start({ kind: 'hide', amount, contract, user });
+}
+
+/** Opens amounts that `user` may see. The wallet signs once for these contracts, until the page is closed. */
+export const open = (boxes: Box[], contracts: Address[], user: Address, sign: Sign) =>
+  start({ kind: 'open', boxes, contracts, user }, sign);
+
+export const openAnswer = (box: Hex) => start({ kind: 'openAnswer', box });

@@ -10,6 +10,7 @@ const worker: Worker = {
   address: '0x4f2e00000000000000000000000000000000a91c',
   offerStatus: 2,
   agreement: '0x',
+  payBox: '0x',
   tasks: [
     { share: 40, status: 3 },
     { share: 40, status: 3 },
@@ -30,6 +31,7 @@ const funded: PayPeriod = {
   acceptedCount: 1,
   badge: 2,
   checkedAt: PAYDAY - 28 * DAY,
+  lockedBox: '0x',
   workers: [worker],
   now: PAYDAY - DAY,
 };

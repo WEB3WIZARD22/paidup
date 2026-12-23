@@ -2,25 +2,41 @@
 import {
   type Address,
   type Hex,
+  type TypedDataDefinition,
   createPublicClient,
   createWalletClient,
   custom,
   encodeFunctionData,
   fallback,
   http,
+  parseAbi,
   parseEventLogs,
 } from 'viem';
 import { bscTestnet } from 'viem/chains';
 
 import { FACTORY_ABI, PAIDUP_ABI } from './contract.ts';
 import { PAIDUP_FACTORY } from './factory.ts';
-import type { Hidden } from './hide-pay.ts';
+import type { Hidden, SignedAnswer } from './encryption.ts';
 import type { Settings } from './new-pay-period.ts';
 import type { PayPeriod } from './pay-period.ts';
 import type { Connection } from './use-wallet.ts';
 
 /** The hackathon's private test dollar. The contract accepts no other. */
-const PRIVATE_DOLLAR = '0xbD875FBC6048461f703691793049Da082CeF9e78';
+export const PRIVATE_DOLLAR = '0xbD875FBC6048461f703691793049Da082CeF9e78';
+/** The normal version, which is free to create. */
+const NORMAL_DOLLAR = '0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC';
+const DOLLAR_ABI = parseAbi([
+  'function allowance(address owner, address spender) view returns (uint256)',
+  'function approve(address spender, uint256 amount) returns (bool)',
+  'function balanceOf(address owner) view returns (uint256)',
+  'function confidentialBalanceOf(address owner) view returns (bytes32)',
+  'function confidentialTransferAndCall(address to, bytes32 amount, bytes proof, bytes data) returns (bytes32)',
+  'function mint(address to, uint256 amount)',
+  'function wrap(address to, uint256 amount) returns (bytes32)',
+]);
+
+/** Always the same, because making dollars private is public. Another amount could hint at the team's pay. */
+export const DOLLARS_AT_ONCE = 100_000_000_000n;
 
 const client = createPublicClient({
   chain: bscTestnet,
@@ -54,11 +70,12 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
     client.readContract({ ...contract, functionName: 'collectionTime' }),
   ]);
   const wallets = await client.readContract({ ...contract, functionName: 'workers' });
-  const [started, closed, acceptedCount, [badge, checkedAt], workers] = await Promise.all([
+  const [started, closed, acceptedCount, [badge, checkedAt], lockedBox, workers] = await Promise.all([
     client.readContract({ ...contract, functionName: 'started' }),
     client.readContract({ ...contract, functionName: 'closed' }),
     client.readContract({ ...contract, functionName: 'acceptedCount' }),
     client.readContract({ ...contract, functionName: 'badge' }),
+    client.readContract({ ...contract, functionName: 'lockedAmount' }),
     Promise.all(
       wallets.map(async (wallet) => {
         const args = [wallet] as const;
@@ -73,6 +90,7 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
           address: wallet,
           offerStatus: offer.status,
           agreement: offer.agreement,
+          payBox: offer.pay,
           tasks: tasks.map(({ share, status }) => ({ share, status })),
           earned: Number(earned),
           collected: Number(collected),
@@ -92,6 +110,7 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
     acceptedCount: Number(acceptedCount),
     badge,
     checkedAt: Number(checkedAt),
+    lockedBox,
     workers,
     now: Number(block.timestamp),
   };
@@ -108,13 +127,18 @@ export async function readPayPeriodsOf(employer: Address): Promise<PayPeriod[]> 
   return Promise.all(addresses.toReversed().map(readPayPeriod));
 }
 
+const walletOf = ({ app, account }: Connection) =>
+  createWalletClient({ account, chain: bscTestnet, transport: custom(app.provider) });
+
+export const signWithWallet = (connection: Connection, data: TypedDataDefinition) =>
+  walletOf(connection).signTypedData(data);
+
 /** Asks the wallet to send something, and waits until it is on the blockchain. */
-async function send({ app, account }: Connection, to: Address, data: Hex, onSent: () => void = () => undefined) {
+async function send(connection: Connection, to: Address, data: Hex, onSent: () => void = () => undefined) {
   // A free trial run first, so a refusal never costs a fee.
-  await client.call({ account, to, data });
+  await client.call({ account: connection.account, to, data });
   // This refuses to send anything if the wallet is not on BNB testnet.
-  const wallet = createWalletClient({ account, chain: bscTestnet, transport: custom(app.provider) });
-  const hash = await wallet.sendTransaction({ to, data });
+  const hash = await walletOf(connection).sendTransaction({ to, data });
   onSent();
   const receipt = await client.waitForTransactionReceipt({ hash, confirmations: 2 });
   if (receipt.status !== 'success') throw new Error('The blockchain refused this.');
@@ -138,12 +162,76 @@ type Offer = Hidden & { worker: Address; agreement: Hex; shares: number[] };
 
 /** Puts a worker on the team, with pay that is already hidden. */
 export async function offerPay(connection: Connection, payPeriod: Address, offer: Offer, onSent: () => void) {
-  const { worker, agreement, shares, encryptedPay, inputProof } = offer;
-  const args = [worker, agreement, shares, encryptedPay, inputProof] as const;
+  const { worker, agreement, shares, box, proof } = offer;
+  const args = [worker, agreement, shares, box, proof] as const;
   await send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'offerPay', args }), onSent);
 }
 
 export async function removeWorker(connection: Connection, payPeriod: Address, worker: Address) {
   const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'removeWorker', args: [worker] });
   await send(connection, payPeriod, data);
+}
+
+/** The box with an employer's private test dollars. */
+export const readBalanceBox = (owner: Address) =>
+  client.readContract({
+    address: PRIVATE_DOLLAR,
+    abi: DOLLAR_ABI,
+    functionName: 'confidentialBalanceOf',
+    args: [owner],
+  });
+
+/** Creates free test dollars and makes them private. If it stops halfway, the next try carries on from there. */
+export async function getTestDollars(connection: Connection, onStep: (step: number, words: string) => void) {
+  const { account } = connection;
+  const normal = { address: NORMAL_DOLLAR, abi: DOLLAR_ABI } as const;
+  const [have, allowed] = await Promise.all([
+    client.readContract({ ...normal, functionName: 'balanceOf', args: [account] }),
+    client.readContract({ ...normal, functionName: 'allowance', args: [account, PRIVATE_DOLLAR] }),
+  ]);
+  const mine = [account, DOLLARS_AT_ONCE] as const;
+  if (have < DOLLARS_AT_ONCE) {
+    onStep(1, 'creating free test dollars');
+    await send(connection, NORMAL_DOLLAR, encodeFunctionData({ abi: DOLLAR_ABI, functionName: 'mint', args: mine }));
+  }
+  if (allowed < DOLLARS_AT_ONCE) {
+    onStep(2, 'allowing them to become private');
+    const args = [PRIVATE_DOLLAR, DOLLARS_AT_ONCE] as const;
+    await send(connection, NORMAL_DOLLAR, encodeFunctionData({ abi: DOLLAR_ABI, functionName: 'approve', args }));
+  }
+  onStep(3, 'making them private');
+  await send(connection, PRIVATE_DOLLAR, encodeFunctionData({ abi: DOLLAR_ABI, functionName: 'wrap', args: mine }));
+}
+
+/** Sends hidden test dollars into the pay period, and returns the block in which they arrived. */
+export async function lockPay(connection: Connection, payPeriod: Address, { box, proof }: Hidden, onSent: () => void) {
+  const args = [payPeriod, box, proof, '0x'] as const;
+  const data = encodeFunctionData({ abi: DOLLAR_ABI, functionName: 'confidentialTransferAndCall', args });
+  return (await send(connection, PRIVATE_DOLLAR, data, onSent)).blockNumber;
+}
+
+/** Reads from one exact block, so a server that is a little behind cannot give an older answer. */
+export const readLockedBox = (address: Address, blockNumber: bigint) =>
+  client.readContract({ address, abi: PAIDUP_ABI, functionName: 'lockedAmount', blockNumber });
+
+export async function unlockPay(connection: Connection, payPeriod: Address, onSent: () => void) {
+  await send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'unlockFunds' }), onSent);
+}
+
+/** Compares the hidden numbers, and returns the box with the answer. */
+export async function checkFunding(connection: Connection, payPeriod: Address) {
+  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'checkFunding' });
+  const { blockNumber } = await send(connection, payPeriod, data);
+  return readAnswerBox(payPeriod, blockNumber);
+}
+
+export const readAnswerBox = (address: Address, blockNumber?: bigint) =>
+  client.readContract({ address, abi: PAIDUP_ABI, functionName: 'funded', blockNumber });
+
+export async function publishBadge(connection: Connection, payPeriod: Address, { yes, proof }: SignedAnswer) {
+  await send(
+    connection,
+    payPeriod,
+    encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'publishBadge', args: [yes, proof] }),
+  );
 }

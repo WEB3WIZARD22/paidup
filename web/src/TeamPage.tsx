@@ -1,9 +1,10 @@
 import { type SubmitEvent, useEffect, useState } from 'react';
 import { type Address, isAddressEqual } from 'viem';
 
+import { Funding } from './Funding.tsx';
 import { findAgreement, saveAgreement, writeAgreement } from './agreement.ts';
 import { offerPay, removeWorker } from './chain.ts';
-import { hidePay, prepareToHide } from './hide-pay.ts';
+import { hide, prepareEncryption } from './encryption.ts';
 import {
   MOST_TASKS,
   type TaskDraft,
@@ -89,18 +90,21 @@ function Team({ period, stale, connection, refresh }: TeamProps) {
         </div>
         {canChange && <AddWorker period={period} connection={connection} refresh={refresh} />}
       </div>
-      <aside className={`panel ${look}`}>
-        <h2>{title}</h2>
-        <p>{meaning}</p>
-        <dl>
-          <dt>Payday</dt>
-          <dd>{moment(period.payday)}</dd>
-          <dt>Time to collect</dt>
-          <dd>{duration(period.collectionTime)}</dd>
-          <dt>Neutral person</dt>
-          <dd>{shorten(period.neutralPerson)}</dd>
-        </dl>
-        <a href={`/pay/${period.address}`}>See what the public sees</a>
+      <aside>
+        <section className={`panel ${look}`}>
+          <h2>{title}</h2>
+          <p>{meaning}</p>
+          <dl>
+            <dt>Payday</dt>
+            <dd>{moment(period.payday)}</dd>
+            <dt>Time to collect</dt>
+            <dd>{duration(period.collectionTime)}</dd>
+            <dt>Neutral person</dt>
+            <dd>{shorten(period.neutralPerson)}</dd>
+          </dl>
+          <a href={`/pay/${period.address}`}>See what the public sees</a>
+        </section>
+        <Funding period={period} connection={connection} refresh={refresh} />
       </aside>
     </div>
   );
@@ -187,7 +191,7 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
   const [status, setStatus] = useState('');
   const { asking, problem, ask } = useAsking();
   useEffect(() => {
-    prepareToHide();
+    prepareEncryption();
   }, []);
 
   const change = (part: Partial<WorkerDraft>) => {
@@ -211,7 +215,7 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
       try {
         const hiding = 'Hiding the pay in your browser. This takes about 20 seconds, or longer on a phone…';
         setStatus(hiding);
-        const hidden = await hidePay(worker.pay, payPeriod, connection.account, (percent) => {
+        const hidden = await hide(worker.pay, payPeriod, connection.account, (percent) => {
           setStatus(percent < 100 ? `Getting the encryption ready, only the first time: ${String(percent)}%` : hiding);
         });
         const { text, fingerprint } = writeAgreement({ payPeriod, worker: worker.wallet, tasks: worker.tasks });
