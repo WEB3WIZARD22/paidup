@@ -2,7 +2,8 @@ import { type SubmitEvent, useEffect, useState } from 'react';
 import { type Address, isAddressEqual } from 'viem';
 
 import { Funding } from './Funding.tsx';
-import { findAgreement, privateLink, saveAgreement, writeAgreement } from './agreement.ts';
+import { ReviewTask } from './ReviewTask.tsx';
+import { findAgreement, saveAgreement, writeAgreement } from './agreement.ts';
 import { offerPay, removeWorker } from './chain.ts';
 import { hide, prepareEncryption } from './encryption.ts';
 import { type Fresh, WithPayPeriod } from './gates.tsx';
@@ -14,12 +15,25 @@ import {
   checkWorker,
   sharesNote,
 } from './new-worker.ts';
-import { Field, Intro, useAsking } from './parts.tsx';
-import { type PayPeriod, type Worker, duration, moment, shorten, verdict, workerStatus } from './pay-period.ts';
+import { CopyLink, Field, Intro, TaskChip, useAsking } from './parts.tsx';
+import {
+  type PayPeriod,
+  TaskStatus,
+  type Worker,
+  duration,
+  moment,
+  shorten,
+  verdict,
+  workerStatus,
+} from './pay-period.ts';
+import { useLinkWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
+import { findWords, privateLink } from './words.ts';
 
 /** Where an employer builds the team of one pay period. */
 export function TeamPage({ address, connection }: { address: Address; connection: Connection }) {
+  // A worker's proof arrives in the link they send.
+  useLinkWords();
   return (
     <WithPayPeriod address={address}>
       {(fresh) =>
@@ -91,6 +105,10 @@ function Team({ period, stale, connection, refresh }: Fresh & { connection: Conn
   );
 }
 
+/** The worker reads why a task was sent back through the same private link as the agreement. */
+const reasonsFor = ({ tasks }: Worker) =>
+  tasks.filter(({ status }) => status === TaskStatus.Objected).flatMap(({ reason }) => findWords(reason) ?? []);
+
 type TeamWorkerProps = {
   worker: Worker;
   period: PayPeriod;
@@ -113,7 +131,16 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
         </span>
       </span>
       <span>Pay hidden</span>
-      {agreement && <CopyLink name={name} link={privateLink(window.location.origin, period.address, agreement.text)} />}
+      {agreement && (
+        <CopyLink
+          label="Copy private link"
+          name={name}
+          link={privateLink(`${window.location.origin}/work/${period.address}`, [
+            agreement.text,
+            ...reasonsFor(worker),
+          ])}
+        />
+      )}
       {canChange && (
         <button
           type="button"
@@ -130,24 +157,41 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
           {asking ? 'Removing…' : 'Remove'}
         </button>
       )}
-      <details>
+      <details open={period.started}>
         <summary>{worker.tasks.length === 1 ? '1 task' : `${String(worker.tasks.length)} tasks`}</summary>
-        {agreement ? (
-          <ol>
-            {agreement.tasks.map(({ task, doneWhen, proof, share }, index) => (
-              <li key={index}>
-                <strong>
-                  {task}, {share}% of the pay
-                </strong>
-                <span className="note">
-                  Done when: {doneWhen}. Proof: {proof}.
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : (
+        {!agreement && (
           <p className="note">The words of this agreement are not in this browser. Open the one you wrote them in.</p>
         )}
+        <ol>
+          {worker.tasks.map(({ share, status }, index) => {
+            const agreed = agreement?.tasks[index];
+            return (
+              <li key={index}>
+                <strong>
+                  {agreed?.task ?? `Task ${String(index + 1)}`}, {share}% of the pay
+                </strong>
+                {agreed && (
+                  <span className="note">
+                    Done when: {agreed.doneWhen}. Proof: {agreed.proof}.
+                  </span>
+                )}
+                {period.started && (
+                  <>
+                    <TaskChip share={share} status={status} />
+                    <ReviewTask
+                      period={period}
+                      worker={worker}
+                      index={index}
+                      doneWhen={agreed?.doneWhen}
+                      connection={connection}
+                      refresh={refresh}
+                    />
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ol>
       </details>
       {problem && (
         <p className="problem" role="alert">
@@ -155,38 +199,6 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
         </p>
       )}
     </li>
-  );
-}
-
-/** The employer sends this link to the worker themselves. It has the words of the agreement, but not the pay. */
-function CopyLink({ name, link }: { name: string; link: string }) {
-  const [copied, setCopied] = useState<boolean>();
-  return (
-    <>
-      <button
-        type="button"
-        className="plain"
-        aria-label={`Copy the private link for ${name}`}
-        onClick={() => {
-          navigator.clipboard.writeText(link).then(
-            () => {
-              setCopied(true);
-            },
-            () => {
-              setCopied(false);
-            },
-          );
-        }}
-      >
-        {copied ? 'Link copied' : 'Copy private link'}
-      </button>
-      {copied === false && (
-        <label className="link-to-copy">
-          Your browser did not copy it. Copy this link yourself:
-          <input readOnly value={link} />
-        </label>
-      )}
-    </>
   );
 }
 

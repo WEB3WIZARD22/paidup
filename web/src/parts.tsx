@@ -1,6 +1,8 @@
 // Pieces that more than one page with a wallet uses.
 import { type ReactNode, useState } from 'react';
 
+import { progress } from './pay-period.ts';
+import { linesOf, webLink } from './task-notes.ts';
 import { walletProblem } from './use-wallet.ts';
 
 /** Runs something that needs the wallet, and shows what went wrong if it fails. */
@@ -20,6 +22,89 @@ export function useAsking() {
       });
   };
   return { asking, problem, ask };
+}
+
+/** Like `useAsking`, for one button that sends something. `work` returns what to say when it worked. */
+export function useSending(refresh: () => void) {
+  const [status, setStatus] = useState('');
+  const { asking, problem, ask } = useAsking();
+  const send = (work: (onSent: () => void) => Promise<string>) => {
+    ask(async () => {
+      setStatus('Confirm it in your wallet…');
+      let result = '';
+      try {
+        result = await work(() => {
+          setStatus('Sent. Waiting for the blockchain, usually a few seconds…');
+        });
+      } finally {
+        setStatus(result);
+        refresh();
+      }
+    });
+  };
+  return { asking, problem, status, send };
+}
+
+/** A private link that people send each other themselves, outside this website. */
+export function CopyLink({ label, name, link }: { label: string; name?: string; link: string }) {
+  const [copied, setCopied] = useState<{ link: string; worked: boolean }>();
+  // Once there is a newer link, the old one no longer counts as copied.
+  const worked = copied?.link === link ? copied.worked : undefined;
+  return (
+    <>
+      <button
+        type="button"
+        className="plain"
+        aria-label={name && `${label} for ${name}`}
+        onClick={() => {
+          navigator.clipboard.writeText(link).then(
+            () => {
+              setCopied({ link, worked: true });
+            },
+            () => {
+              setCopied({ link, worked: false });
+            },
+          );
+        }}
+      >
+        {worked ? 'Link copied' : label}
+      </button>
+      {worked === false && (
+        <label className="link-to-copy">
+          Your browser did not copy it. Copy this link yourself:
+          <input readOnly value={link} />
+        </label>
+      )}
+    </>
+  );
+}
+
+/** Where a task stands, in a word or two. */
+export function TaskChip({ share, status }: { share: number; status: number }) {
+  const [{ words, tone }] = progress([{ share, status }]);
+  return <span className={`task-status ${tone}`}>{words}</span>;
+}
+
+/** The proof a worker sent. Only normal web links can be pressed, because someone else wrote them. */
+export function ProofLinks({ words }: { words: string }) {
+  return (
+    <ul className="proof-links">
+      {linesOf(words).map((line, index) => {
+        const link = webLink(line);
+        return (
+          <li key={index}>
+            {link ? (
+              <a href={link} target="_blank" rel="noopener noreferrer">
+                {link}
+              </a>
+            ) : (
+              line
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 export function Intro({ title, text, children }: { title: string; text: string; children?: ReactNode }) {

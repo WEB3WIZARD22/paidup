@@ -810,3 +810,76 @@ li svg {
   margin-top: 6px;
   border: 1.5px solid #72867f;
 }
+
+/* Proof and review. */
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1.5px solid #72867f;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+textarea[aria-invalid='true'] {
+  border-color: #a32910;
+}
+.your-proof,
+.review,
+.your-proof form,
+.review form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.your-proof,
+.review {
+  margin-top: 12px;
+}
+.your-proof form,
+.review form,
+.your-proof .field,
+.review .field,
+.your-proof .link-to-copy {
+  width: 100%;
+}
+.your-proof .problem,
+.review .problem {
+  min-height: 0;
+  margin: 0;
+  color: #a32910;
+}
+.your-proof p:empty,
+.review p:empty {
+  display: none;
+}
+.sent-back {
+  width: 100%;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: #ffe4dc;
+  overflow-wrap: anywhere;
+}
+.proof-links {
+  list-style: none;
+}
+.proof-links li,
+.periods .proof-links li {
+  display: block;
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.proof-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.periods ol li:has(.review) {
+  padding-block: 14px 18px;
+}

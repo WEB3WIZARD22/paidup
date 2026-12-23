@@ -1,15 +1,18 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { type Address, type Hex, isAddressEqual } from 'viem';
 
+import { YourProof } from './YourProof.tsx';
 import { HiddenAmount, Logo } from './art.tsx';
-import { type AgreedTask, offeredTasks, readAgreement, textInLink } from './agreement.ts';
+import { type AgreedTask, findAgreement, offeredTasks, readAgreement } from './agreement.ts';
 import { acceptOffer, declineOffer, signWithWallet } from './chain.ts';
 import { writeDollars } from './dollars.ts';
 import { open } from './encryption.ts';
 import { type Fresh, WithPayPeriod, WithWallet } from './gates.tsx';
-import { Intro, useAsking } from './parts.tsx';
-import { type PayPeriod, type Worker, duration, moment, progress, shorten, verdict } from './pay-period.ts';
+import { Intro, TaskChip, useAsking, useSending } from './parts.tsx';
+import { type PayPeriod, type Worker, duration, moment, shorten, verdict } from './pay-period.ts';
+import { useLinkWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
+import { findWords } from './words.ts';
 import { standing, whyNotAccept } from './your-offer.ts';
 
 /** Where a worker opens the private link from their employer. */
@@ -17,7 +20,9 @@ export function WorkerPage({ address }: { address: Address }) {
   useEffect(() => {
     document.title = 'Your pay | PaidUp';
   }, []);
-  const words = useWordsInLink();
+  const madeFor = useLinkWords()
+    .map(readAgreement)
+    .find((one) => one !== undefined)?.worker;
   return (
     <WithWallet
       title="See your own pay"
@@ -29,7 +34,9 @@ export function WorkerPage({ address }: { address: Address }) {
             const worker = fresh.period.workers.find((one) =>
               isAddressEqual(one.address as Address, connection.account),
             );
-            if (!worker) return <NoOffer words={words} account={connection.account} />;
+            const other = madeFor && !isAddressEqual(madeFor, connection.account) ? madeFor : undefined;
+            if (!worker) return <NoOffer madeFor={other} account={connection.account} />;
+            const words = findWords(worker.agreement) ?? findAgreement(worker.agreement)?.text;
             // A different wallet is a different worker, so nothing that was opened stays on the screen.
             return (
               <YourOffer
@@ -37,7 +44,7 @@ export function WorkerPage({ address }: { address: Address }) {
                 {...fresh}
                 worker={worker}
                 tasks={words === undefined ? undefined : offeredTasks(words, address, worker)}
-                madeFor={otherWallet(words, connection.account)}
+                madeFor={other}
                 connection={connection}
               />
             );
@@ -48,34 +55,13 @@ export function WorkerPage({ address }: { address: Address }) {
   );
 }
 
-/** Follows the part of the link after the #, because a newer link for the same page does not reload it. */
-function useWordsInLink() {
-  const [hash, setHash] = useState(window.location.hash);
-  useEffect(() => {
-    const update = () => {
-      setHash(window.location.hash);
-    };
-    window.addEventListener('hashchange', update);
-    return () => {
-      window.removeEventListener('hashchange', update);
-    };
-  }, []);
-  return textInLink(hash);
-}
-
-/** The wallet this link was made for, but only if it is not the one that is connected. */
-function otherWallet(words: string | undefined, account: Address) {
-  const meant = words === undefined ? undefined : readAgreement(words)?.worker;
-  return meant && !isAddressEqual(meant, account) ? meant : undefined;
-}
-
-function NoOffer({ words, account }: { words: string | undefined; account: Address }) {
-  const meant = otherWallet(words, account);
-  if (meant) {
+/** `madeFor` is the wallet the link was made for, if that is another one. */
+function NoOffer({ madeFor, account }: { madeFor: Address | undefined; account: Address }) {
+  if (madeFor) {
     return (
       <Intro
         title="Made for another wallet"
-        text={`This link is for the wallet ${shorten(meant)}, but you connected ${shorten(account)}. Switch to the right one in your wallet.`}
+        text={`This link is for the wallet ${shorten(madeFor)}, but you connected ${shorten(account)}. Switch to the right one in your wallet.`}
       />
     );
   }
@@ -125,7 +111,7 @@ function YourOffer({ period, stale, refresh, worker, tasks, madeFor, connection 
           <section>
             <h2>Your agreement</h2>
             {tasks ? (
-              <Agreement tasks={tasks} worker={worker} started={period.started} />
+              <Agreement tasks={tasks} worker={worker} period={period} connection={connection} refresh={refresh} />
             ) : (
               <p className="warning" role="alert">
                 {madeFor
@@ -232,7 +218,15 @@ function Amount({ words }: { words: string | undefined }) {
   );
 }
 
-function Agreement({ tasks, worker, started }: { tasks: AgreedTask[]; worker: Worker; started: boolean }) {
+type AgreementProps = {
+  tasks: AgreedTask[];
+  worker: Worker;
+  period: PayPeriod;
+  connection: Connection;
+  refresh: () => void;
+};
+
+function Agreement({ tasks, worker, period, connection, refresh }: AgreementProps) {
   return (
     <>
       <p className="lead">Nobody changed these words. They match the fingerprint on the blockchain.</p>
@@ -244,18 +238,18 @@ function Agreement({ tasks, worker, started }: { tasks: AgreedTask[]; worker: Wo
               <strong>{task}</strong>
               <p>Done when: {doneWhen}</p>
               <p className="note">Proof: {proof}</p>
-              {started && <TaskStatus task={worker.tasks[index]} />}
+              {period.started && (
+                <>
+                  <TaskChip {...worker.tasks[index]} />
+                  <YourProof period={period} worker={worker} index={index} connection={connection} refresh={refresh} />
+                </>
+              )}
             </div>
           </li>
         ))}
       </ol>
     </>
   );
-}
-
-function TaskStatus({ task }: { task: Worker['tasks'][number] }): ReactNode {
-  const [{ words, tone }] = progress([task]);
-  return <span className={`task-status ${tone}`}>{words}</span>;
 }
 
 type AnswerProps = {
@@ -268,22 +262,14 @@ type AnswerProps = {
 };
 
 function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerProps) {
-  const [status, setStatus] = useState('');
-  const { asking, problem, ask } = useAsking();
+  const { asking, problem, status, send } = useSending(refresh);
   const payPeriod = period.address as Address;
   const notYet = whyNotAccept(seenPay, tasks !== undefined);
 
   const answer = (work: (onSent: () => void) => Promise<void>) => {
-    ask(async () => {
-      setStatus('Confirm it in your wallet…');
-      try {
-        await work(() => {
-          setStatus('Sent. Waiting for the blockchain, usually a few seconds…');
-        });
-      } finally {
-        setStatus('');
-        refresh();
-      }
+    send(async (onSent) => {
+      await work(onSent);
+      return '';
     });
   };
   return (

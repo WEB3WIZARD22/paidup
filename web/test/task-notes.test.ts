@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { checkProof, readNote, reasonProblem, webLink, writeNote } from '../src/task-notes.ts';
+
+const place = {
+  payPeriod: '0x09dBa47Ef244524D2769e0F91e820750Ec60474a',
+  worker: '0x39245cFD7df245E9a03A6704c0ecdAC8E37f8278',
+  task: 1,
+};
+const stranger = '0x8dfaf8c94625234bF605574CC85eDacEaB248bEB';
+
+void describe('a note about a task', () => {
+  const { text, fingerprint } = writeNote('proof', place, 'https://example.com/a');
+
+  void it('can be read for its own task', () => {
+    assert.equal(readNote(text, 'proof', place), 'https://example.com/a');
+    assert.equal(readNote(text, 'proof', { ...place, worker: place.worker.toLowerCase() }), 'https://example.com/a');
+  });
+
+  void it('cannot be reused by another worker, for another task or in another pay period', () => {
+    assert.equal(readNote(text, 'proof', { ...place, worker: stranger }), undefined);
+    assert.equal(readNote(text, 'proof', { ...place, task: 0 }), undefined);
+    assert.equal(readNote(text, 'proof', { ...place, payPeriod: stranger }), undefined);
+    assert.equal(readNote(text, 'reason', place), undefined);
+  });
+
+  void it('has a fingerprint that nobody can guess from the words', () => {
+    assert.notEqual(writeNote('proof', place, 'https://example.com/a').fingerprint, fingerprint);
+  });
+
+  void it('is not something else', () => {
+    for (const odd of ['', 'null', '[]', '{}', '{"kind":"proof","task":1,"worker":5}']) {
+      assert.equal(readNote(odd, 'proof', place), undefined);
+    }
+  });
+});
+
+void describe('proof links', () => {
+  void it('accepts normal web links, also without https', () => {
+    assert.equal(webLink(' https://x.com/ada/status/1 '), 'https://x.com/ada/status/1');
+    assert.equal(webLink('youtu.be/abc?t=5'), 'https://youtu.be/abc?t=5');
+  });
+
+  void it('refuses links that could trick or harm the employer', () => {
+    const bad = [
+      'javascript:alert(1)',
+      'data:text/html,hi',
+      'file:///C:/a',
+      'https://google.com@evil.example/',
+      'done',
+      'a b.com',
+    ];
+    for (const link of bad) assert.equal(webLink(link), undefined, link);
+    assert.equal(webLink(`https://example.com/${'a'.repeat(500)}`), undefined);
+  });
+
+  void it('takes one on each line, and says which line is wrong', () => {
+    assert.deepEqual(checkProof('https://a.com/1\n\n b.com/2 '), { links: 'https://a.com/1\nhttps://b.com/2' });
+    assert.match(JSON.stringify(checkProof('https://a.com\nfinished it')), /Line 2/);
+    assert.match(JSON.stringify(checkProof(' \n ')), /at least one/);
+    assert.match(JSON.stringify(checkProof('a.com\n'.repeat(21))), /at most 20/);
+  });
+});
+
+void it('refuses to send a task back without a real reason', () => {
+  assert.match(reasonProblem('   ') ?? '', /what is missing/);
+  assert.match(reasonProblem('no') ?? '', /what is missing/);
+  assert.equal(reasonProblem('The third AMA lasted only 12 minutes.'), undefined);
+});

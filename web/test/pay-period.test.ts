@@ -1,21 +1,28 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { type PayPeriod, type Worker, duration, progress, steps, verdict, workerStatus } from '../src/pay-period.ts';
+import {
+  type PayPeriod,
+  type Task,
+  type Worker,
+  duration,
+  progress,
+  steps,
+  tasksToReview,
+  verdict,
+  workerStatus,
+} from '../src/pay-period.ts';
 
 const PAYDAY = Date.UTC(2027, 0, 29, 12) / 1000;
 const DAY = 24 * 60 * 60;
 
+const task = (share: number, status: number): Task => ({ share, status, deadline: 0, proof: '0x', reason: '0x' });
 const worker: Worker = {
   address: '0x4f2e00000000000000000000000000000000a91c',
   offerStatus: 2,
   agreement: '0x',
   payBox: '0x',
-  tasks: [
-    { share: 40, status: 3 },
-    { share: 40, status: 3 },
-    { share: 20, status: 4 },
-  ],
+  tasks: [task(40, 3), task(40, 3), task(20, 4)],
   earned: 8000,
   collected: 0,
   collectBy: PAYDAY + 28 * DAY,
@@ -77,6 +84,12 @@ void describe('the workers', () => {
         [20, 'not approved'],
       ],
     );
+  });
+
+  void it('counts the tasks that wait for the employer', () => {
+    const busy = { ...worker, tasks: [task(40, 1), task(40, 2), task(20, 1)] };
+    assert.equal(tasksToReview({ workers: [busy, worker] }), 2);
+    assert.equal(tasksToReview(funded), 0);
   });
 
   void it('describes work only after the pay is funded', () => {

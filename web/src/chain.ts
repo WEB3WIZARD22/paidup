@@ -93,7 +93,13 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
           offerStatus: offer.status,
           agreement: offer.agreement,
           payBox: offer.pay,
-          tasks: tasks.map(({ share, status }) => ({ share, status })),
+          tasks: tasks.map(({ share, status, deadline, proof, reason }) => ({
+            share,
+            status,
+            deadline: Number(deadline),
+            proof,
+            reason,
+          })),
           earned: Number(earned),
           collected: Number(collected),
           collectBy: Number(collectBy),
@@ -198,6 +204,31 @@ async function answerOffer(connection: Connection, payPeriod: Address, data: Hex
     }
     throw error;
   }
+}
+
+/** Puts the fingerprint of a worker's proof on the blockchain, which starts the employer's 3 days. */
+export async function submitProof(
+  connection: Connection,
+  payPeriod: Address,
+  task: number,
+  proof: Hex,
+  onSent: () => void,
+) {
+  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'submitProof', args: [BigInt(task), proof] });
+  await send(connection, payPeriod, data, onSent);
+}
+
+type TaskOf = { payPeriod: Address; worker: Address; task: number };
+
+export async function approveTask(connection: Connection, { payPeriod, worker, task }: TaskOf, onSent: () => void) {
+  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'approveTask', args: [worker, BigInt(task)] });
+  await send(connection, payPeriod, data, onSent);
+}
+
+export async function sendBack(connection: Connection, taskOf: TaskOf, reason: Hex, onSent: () => void) {
+  const args = [taskOf.worker, BigInt(taskOf.task), reason] as const;
+  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'objectToTask', args });
+  await send(connection, taskOf.payPeriod, data, onSent);
 }
 
 export async function removeWorker(connection: Connection, payPeriod: Address, worker: Address) {

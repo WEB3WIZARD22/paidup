@@ -12,7 +12,7 @@ const worker = (payBox: Worker['payBox']): Worker => ({
   offerStatus: 2,
   agreement: '0x',
   payBox,
-  tasks: [{ share: 100, status: 0 }],
+  tasks: [{ share: 100, status: 0, deadline: 0, proof: '0x', reason: '0x' }],
   earned: 0,
   collected: 0,
   collectBy: 0,

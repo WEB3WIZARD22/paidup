@@ -1,15 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import {
-  type AgreedTask,
-  fingerprintOf,
-  offeredTasks,
-  privateLink,
-  readAgreement,
-  textInLink,
-  writeAgreement,
-} from '../src/agreement.ts';
+import { type AgreedTask, offeredTasks, readAgreement, writeAgreement } from '../src/agreement.ts';
+import { fingerprintOf } from '../src/words.ts';
 
 const payPeriod = '0x09dBa47Ef244524D2769e0F91e820750Ec60474a';
 const worker = '0x39245cFD7df245E9a03A6704c0ecdAC8E37f8278';
@@ -20,28 +13,6 @@ const tasks: AgreedTask[] = [
 ];
 const { text, fingerprint } = writeAgreement({ payPeriod, worker, tasks });
 const offer = { address: worker, agreement: fingerprint, tasks: [{ share: 60 }, { share: 40 }] };
-const wordsOf = (link: string) => new URL(link).hash;
-
-void describe('the private link', () => {
-  void it('carries the exact text, also with accents and emoji', () => {
-    const link = privateLink('https://paidup.example', payPeriod, text);
-    assert.equal(textInLink(wordsOf(link)), text);
-    assert.equal(new URL(link).pathname, `/work/${payPeriod}`);
-  });
-
-  void it('keeps the words after the #, with only characters that chat apps leave alone', () => {
-    // Every length, because the end of the link depends on it.
-    for (const extra of ['', 'a', 'ab', 'abc']) {
-      const longer = writeAgreement({ payPeriod, worker, tasks: [{ ...tasks[0], task: extra }] }).text;
-      assert.match(wordsOf(privateLink('https://paidup.example', payPeriod, longer)), /^#[\w-]*[A-Za-z0-9]$/);
-    }
-  });
-
-  void it('gives nothing for a link without words or with damaged ones', () => {
-    for (const hash of ['', '#', '#%%%', '#_____w']) assert.equal(textInLink(hash), undefined);
-  });
-});
-
 void describe('checking the agreement', () => {
   void it('shows the tasks when they are what the blockchain says', () => {
     assert.deepEqual(offeredTasks(text, payPeriod, offer), tasks);
