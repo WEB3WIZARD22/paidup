@@ -8,8 +8,11 @@ import {IERC7984Receiver} from "@openzeppelin/confidential-contracts/interfaces/
 
 /// @title PaidUp
 /// @notice Workers accept their hidden pay, the employer locks private test dollars, and the public can see whether the
-/// pay is fully funded. Only that yes or no is ever made public, never an amount. TEST VERSION: test networks only.
-/// @dev Amounts use 6 decimals, so $1 is 1_000_000.
+/// pay is fully funded. Workers then submit proof of each task for the employer to review. Amounts are never made
+/// public, but task shares and results are. TEST VERSION: test networks only.
+/// @dev Amounts use 6 decimals, so $1 is 1_000_000. Texts such as agreements, proof and reasons stay off the
+/// blockchain, and only their fingerprints are stored. Fingerprints are public, so the website must add a random
+/// secret to each text first. Otherwise people could guess the text and test their guess.
 /// UNFINISHED: workers cannot collect yet, so tokens stay in this contract once the pay period starts.
 contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     enum Badge {
@@ -28,10 +31,32 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     struct Offer {
         OfferStatus status;
         euint64 pay;
-        /// @dev Fingerprint of the written agreement. It is public, so the website must add a random secret to the
-        /// text before making the fingerprint. Otherwise people could guess the text and test their guess.
         bytes32 agreement;
     }
+
+    enum TaskStatus {
+        Open,
+        Submitted,
+        Objected,
+        Approved,
+        Rejected
+    }
+
+    struct Task {
+        /// @dev Percentage of the worker's pay. A worker's shares add up to 100.
+        uint8 share;
+        TaskStatus status;
+        /// @dev Last moment for the employer to review (Submitted), or for the worker to fix the task (Objected).
+        uint64 deadline;
+        bytes32 proof;
+        bytes32 reason;
+    }
+
+    /// @notice How long the employer has to review proof. No reply counts as approval.
+    uint256 public constant REVIEW_TIME = 3 days;
+
+    /// @notice How long the worker has to fix a task after an objection.
+    uint256 public constant FIX_TIME = 2 days;
 
     /// @dev Confidential USDC (Mock), the hackathon's private test dollar on BNB testnet.
     address private constant BNB_TESTNET_CUSDC = 0xbD875FBC6048461f703691793049Da082CeF9e78;
@@ -42,6 +67,9 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     /// @notice The private test dollar used for pay.
     IERC7984 public immutable token;
 
+    /// @notice Last moment to submit proof for a task for the first time.
+    uint256 public immutable payday;
+
     /// @notice True once the pay is proven to be fully funded. From then on the employer cannot take money back, change
     /// an offer or remove a worker.
     bool public started;
@@ -51,6 +79,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
     address[] private _workers;
     mapping(address worker => Offer) private _offers;
+    mapping(address worker => Task[]) private _tasks;
 
     /// @dev Only counts tokens that really arrived.
     euint64 private _lockedAmount;
@@ -78,6 +107,15 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     error WaitingForWorkers();
     error AlreadyChecked();
     error NothingToPublish();
+    error InvalidPayday();
+    error PaydayPassed();
+    error InvalidShares();
+    error NotStarted();
+    error InvalidTask();
+    error MissingProof();
+    error MissingReason();
+    error CannotSubmit();
+    error NotUnderReview();
 
     modifier onlyEmployer() {
         if (msg.sender != employer) revert OnlyEmployer();
@@ -89,20 +127,29 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         _;
     }
 
-    constructor(IERC7984 token_) {
+    modifier afterStart() {
+        if (!started) revert NotStarted();
+        _;
+    }
+
+    constructor(IERC7984 token_, uint256 payday_) {
         // 97 is BNB Smart Chain testnet. 31337 is the pretend blockchain on a developer's computer.
         if (block.chainid != 97 && block.chainid != 31337) revert TestNetworksOnly();
         // On the testnet, a made-up token must not be able to fund a badge.
         if (block.chainid == 97 && address(token_) != BNB_TESTNET_CUSDC) revert WrongToken();
+        if (payday_ <= block.timestamp) revert InvalidPayday();
         employer = msg.sender;
         token = token_;
+        payday = payday_;
     }
 
     /// @notice Offers a worker hidden pay for an agreement. A new offer replaces the old one and must be accepted again.
     /// Only the employer and that worker can read the pay.
+    /// @param shares The percentage of the pay that each task is worth. They must add up to 100.
     function offerPay(
         address worker,
         bytes32 agreement,
+        uint8[] calldata shares,
         externalEuint64 encryptedPay,
         bytes calldata inputProof
     ) external onlyEmployer beforeStart {
@@ -124,6 +171,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         offer.status = OfferStatus.Offered;
         offer.pay = pay;
         offer.agreement = agreement;
+        _setTasks(worker, shares);
         _setTotalPay(FHE.add(total, pay));
         _clearBadge();
 
@@ -135,12 +183,18 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     /// @notice Accepts the caller's own offer.
     /// @param seenPay The locked box the worker opened to read their pay.
     /// @param seenAgreement The fingerprint of the agreement the worker read.
-    /// @dev Both must match the current offer, so the employer cannot swap it just before the worker accepts.
-    function accept(euint64 seenPay, bytes32 seenAgreement) external {
+    /// @param seenShares The task shares the worker saw.
+    /// @dev All must match the current offer, so the employer cannot swap it just before the worker accepts.
+    function accept(euint64 seenPay, bytes32 seenAgreement, uint8[] calldata seenShares) external {
         Offer storage offer = _offers[msg.sender];
         if (offer.status != OfferStatus.Offered) revert NoOpenOffer();
         if (euint64.unwrap(offer.pay) != euint64.unwrap(seenPay) || offer.agreement != seenAgreement) {
             revert OfferChanged();
+        }
+        Task[] storage tasks = _tasks[msg.sender];
+        if (tasks.length != seenShares.length) revert OfferChanged();
+        for (uint256 i = 0; i < seenShares.length; i++) {
+            if (tasks[i].share != seenShares[i]) revert OfferChanged();
         }
 
         offer.status = OfferStatus.Accepted;
@@ -162,6 +216,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
         _setTotalPay(FHE.sub(_totalPay, offer.pay));
         delete _offers[worker];
+        delete _tasks[worker];
 
         uint256 last = _workers.length - 1;
         for (uint256 i = 0; i < last; i++) {
@@ -236,6 +291,8 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     /// @param proof Zama's signatures, which prove that the answer belongs to the latest check.
     function publishBadge(bool isFunded, bytes calldata proof) external {
         if (!FHE.isInitialized(_funded)) revert NothingToPublish();
+        // Starting after payday would leave the workers no time to do any task.
+        if (block.timestamp >= payday) revert PaydayPassed();
 
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = ebool.unwrap(_funded);
@@ -243,6 +300,51 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
         _badge = isFunded ? Badge.FullyFunded : Badge.NotEnoughMoney;
         if (isFunded) started = true;
+    }
+
+    /// @notice Submits proof for one of the caller's own tasks, or a fix after an objection.
+    /// @param proof The fingerprint of the proof.
+    function submitProof(uint256 taskId, bytes32 proof) external afterStart {
+        if (proof == 0) revert MissingProof();
+        Task storage task = _taskOf(msg.sender, taskId);
+        TaskStatus status = _currentStatus(task);
+        if (status != TaskStatus.Open && status != TaskStatus.Objected) revert CannotSubmit();
+
+        task.status = TaskStatus.Submitted;
+        task.proof = proof;
+        task.deadline = uint64(block.timestamp + REVIEW_TIME);
+    }
+
+    /// @notice Approves a task that is under review.
+    function approveTask(address worker, uint256 taskId) external onlyEmployer {
+        _taskUnderReview(worker, taskId).status = TaskStatus.Approved;
+    }
+
+    /// @notice Objects to a task that is under review. The worker then has 2 days to fix it.
+    /// @param reason The fingerprint of the reason, which must name the standard that was missed.
+    function objectToTask(address worker, uint256 taskId, bytes32 reason) external onlyEmployer {
+        if (reason == 0) revert MissingReason();
+        Task storage task = _taskUnderReview(worker, taskId);
+
+        task.status = TaskStatus.Objected;
+        task.reason = reason;
+        task.deadline = uint64(block.timestamp + FIX_TIME);
+    }
+
+    /// @notice Returns a worker's tasks with their status right now, including any deadline that has passed.
+    function tasksOf(address worker) external view returns (Task[] memory tasks) {
+        tasks = _tasks[worker];
+        for (uint256 i = 0; i < tasks.length; i++) {
+            tasks[i].status = _currentStatus(_tasks[worker][i]);
+        }
+    }
+
+    /// @notice Returns the percentage of a worker's pay that is approved right now. This is public in this version.
+    function approvedPercent(address worker) external view returns (uint256 percent) {
+        Task[] storage tasks = _tasks[worker];
+        for (uint256 i = 0; i < tasks.length; i++) {
+            if (_currentStatus(tasks[i]) == TaskStatus.Approved) percent += tasks[i].share;
+        }
     }
 
     /// @notice Returns the public badge, and when the numbers were compared (zero if a new check is needed).
@@ -268,6 +370,36 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     /// @notice Returns the workers' wallet addresses, which are public in this version.
     function workers() external view returns (address[] memory) {
         return _workers;
+    }
+
+    function _setTasks(address worker, uint8[] calldata shares) private {
+        delete _tasks[worker];
+        uint256 sum = 0;
+        for (uint256 i = 0; i < shares.length; i++) {
+            if (shares[i] == 0) revert InvalidShares();
+            sum += shares[i];
+            _tasks[worker].push(Task(shares[i], TaskStatus.Open, 0, 0, 0));
+        }
+        if (sum != 100) revert InvalidShares();
+    }
+
+    function _taskOf(address worker, uint256 taskId) private view returns (Task storage) {
+        Task[] storage tasks = _tasks[worker];
+        if (taskId >= tasks.length) revert InvalidTask();
+        return tasks[taskId];
+    }
+
+    function _taskUnderReview(address worker, uint256 taskId) private view returns (Task storage task) {
+        task = _taskOf(worker, taskId);
+        if (_currentStatus(task) != TaskStatus.Submitted) revert NotUnderReview();
+    }
+
+    /// @dev Blockchain timers do not run by themselves, so a passed deadline is worked out whenever someone looks.
+    function _currentStatus(Task storage task) private view returns (TaskStatus status) {
+        status = task.status;
+        if (status == TaskStatus.Open && block.timestamp > payday) return TaskStatus.Rejected;
+        if (status == TaskStatus.Submitted && block.timestamp > task.deadline) return TaskStatus.Approved;
+        if (status == TaskStatus.Objected && block.timestamp > task.deadline) return TaskStatus.Rejected;
     }
 
     function _setTotalPay(euint128 total) private {
