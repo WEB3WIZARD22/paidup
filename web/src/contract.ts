@@ -128,36 +128,12 @@ export const PAIDUP_ABI = [
   },
 ] as const;
 
-export const SETTING_SLOTS = [
-  { start: 2466, length: 32 },
-  { start: 2502, length: 32 },
-  { start: 3185, length: 32 },
-  { start: 3318, length: 32 },
-  { start: 3495, length: 32 },
-  { start: 3637, length: 32 },
-  { start: 4039, length: 32 },
-  { start: 4385, length: 32 },
-  { start: 5073, length: 32 },
-  { start: 5123, length: 32 },
-  { start: 5378, length: 32 },
-  { start: 5464, length: 32 },
-  { start: 6242, length: 32 },
-  { start: 7356, length: 32 },
-  { start: 7392, length: 32 },
-  { start: 7677, length: 32 },
-  { start: 8952, length: 32 },
-  { start: 9512, length: 32 },
-  { start: 9552, length: 32 },
-  { start: 9834, length: 32 },
-  { start: 9882, length: 32 },
-  { start: 10268, length: 32 },
-  { start: 10670, length: 32 },
-  { start: 11122, length: 32 },
-  { start: 11165, length: 32 },
-  { start: 11801, length: 32 },
-  { start: 12170, length: 32 },
-  { start: 12209, length: 32 },
-  { start: 12269, length: 32 },
-];
-
-export const PAIDUP_FINGERPRINT = '0xaa624a3f31566ea3a963042c57eeb4bcd994833f812ba32926b6cae53165f1a6';
+export const FACTORY_ABI = [
+  {
+    inputs: [{ internalType: 'address', name: 'payPeriod', type: 'address' }],
+    name: 'isPayPeriod',
+    outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+] as const;

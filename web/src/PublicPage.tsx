@@ -3,6 +3,7 @@ import type { Address } from 'viem';
 
 import { HiddenAmount, Seal } from './art.tsx';
 import { explorerLink } from './chain.ts';
+import { PAIDUP_FACTORY } from './factory.ts';
 import {
   type Look,
   type PayPeriod,
@@ -48,7 +49,7 @@ export function PublicPage({ address }: { address: Address }) {
         address={address}
         look="short"
         title="Not a PaidUp contract"
-        meaning="Nothing here runs PaidUp’s code, so we cannot tell you anything about the pay. Check the address with the project."
+        meaning="PaidUp did not create this, so we cannot tell you anything about the pay. Check the address with the project."
       />
     );
   }
@@ -242,7 +243,13 @@ function Promises({ period }: { period: PayPeriod }) {
                 <a href={explorerLink(period.address)} target="_blank" rel="noreferrer">
                   See the contract
                 </a>{' '}
-                on the BNB testnet explorer. Its code is the same as PaidUp’s.
+                on the BNB testnet explorer.
+              </li>
+              <li>
+                <a href={explorerLink(PAIDUP_FACTORY)} target="_blank" rel="noreferrer">
+                  See the PaidUp factory
+                </a>
+                . It created this pay period, so the badge is not made up.
               </li>
               <li>
                 <a href={explorerLink(period.employer)} target="_blank" rel="noreferrer">

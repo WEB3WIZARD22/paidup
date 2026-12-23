@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { toHex } from 'viem';
-
-import { fingerprint } from '../src/fingerprint.ts';
 import { type PayPeriod, type Worker, duration, progress, steps, verdict, workerStatus } from '../src/pay-period.ts';
 
 const PAYDAY = Date.UTC(2027, 0, 29, 12) / 1000;
@@ -114,18 +111,4 @@ void it('writes the time to collect in words', () => {
     [7, 28, 30, 365].map((days) => duration(days * DAY)),
     ['1 week', '4 weeks', '30 days', '365 days'],
   );
-});
-
-void describe('the fingerprint', () => {
-  // Three bytes of code, one setting, then a two-byte note from the compiler and its length.
-  const code = (first: number, setting: number, note: number) =>
-    toHex(new Uint8Array([first, 2, 3, setting, note, note, 0, 2]));
-  const slots = [{ start: 3, length: 1 }];
-
-  void it('ignores settings and the compiler’s note, but notices changed code', () => {
-    const original = fingerprint(code(1, 5, 9), slots);
-    assert.equal(fingerprint(code(1, 6, 8), slots), original);
-    assert.notEqual(fingerprint(code(7, 5, 9), slots), original);
-    assert.notEqual(fingerprint('0x', slots), original);
-  });
 });

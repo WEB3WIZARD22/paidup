@@ -25,7 +25,7 @@ export function usePayPeriod(address: Address) {
 
     async function read() {
       try {
-        // Both start together to save time, but nothing is shown until the code is known to be PaidUp's.
+        // Both start together to save time, but nothing is shown until PaidUp's factory says it made this.
         const readingPeriod = readPayPeriod(address);
         readingPeriod.catch(() => undefined);
         genuine ||= await isPaidUp(address);

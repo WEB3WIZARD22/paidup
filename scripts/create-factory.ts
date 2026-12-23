@@ -1,4 +1,4 @@
-// Puts the PaidUp factory online, once. Every pay period is then created by it.
+// Puts the PaidUp factory online. It creates every pay period, so this is only needed once for each version of it.
 // Rehearse on this computer with `npm run factory:local`, then do it for real with `npm run factory:testnet`.
 // On the testnet, it saves the factory's address in `web/src/factory.ts` for the website and the full run.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -37,7 +37,9 @@ if (chainId !== BNB_TESTNET && chainId !== THIS_COMPUTER) {
   stop(`network ${String(chainId)} is not BNB testnet or this computer. Test networks only.`);
 }
 const isTestnet = chainId === BNB_TESTNET;
-if (isTestnet && PAIDUP_FACTORY) stop(`there is already a factory at ${PAIDUP_FACTORY}. Nothing was spent.`);
+if (isTestnet && (await publicClient.getCode({ address: PAIDUP_FACTORY })) === deployedBytecode) {
+  stop(`this factory is already online at ${PAIDUP_FACTORY}. Nothing was spent.`);
+}
 
 const [wallet] = await viem.getWalletClients();
 const { address: walletAddress } = wallet.account;
@@ -63,7 +65,7 @@ if (receipt.status !== 'success' || !contractAddress) stop('the network refused 
 
 if (isTestnet) {
   const text = readFileSync(ADDRESS_FILE, 'utf8');
-  writeFileSync(ADDRESS_FILE, text.replace('= undefined;', `= '${contractAddress}';`));
+  writeFileSync(ADDRESS_FILE, text.replace(PAIDUP_FACTORY, contractAddress));
   console.log(`   Factory: https://testnet.bscscan.com/address/${contractAddress}`);
   console.log(`   Its address is saved in ${ADDRESS_FILE}`);
 } else {

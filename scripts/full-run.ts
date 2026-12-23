@@ -91,7 +91,6 @@ const chainTime = async () => (await publicClient.getBlock()).timestamp;
 
 async function getFactory() {
   if (!isTestnet) return viem.deployContract('PaidUpFactory');
-  if (!PAIDUP_FACTORY) stop('there is no factory on BNB testnet yet. Run `npm run factory:testnet` first.');
   return viem.getContractAt('PaidUpFactory', PAIDUP_FACTORY);
 }
 const factory = await getFactory();

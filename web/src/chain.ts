@@ -2,8 +2,8 @@
 import { type Address, createPublicClient, fallback, http } from 'viem';
 import { bscTestnet } from 'viem/chains';
 
-import { PAIDUP_ABI, PAIDUP_FINGERPRINT, SETTING_SLOTS } from './contract.ts';
-import { fingerprint } from './fingerprint.ts';
+import { FACTORY_ABI, PAIDUP_ABI } from './contract.ts';
+import { PAIDUP_FACTORY } from './factory.ts';
 import type { PayPeriod } from './pay-period.ts';
 
 const client = createPublicClient({
@@ -18,10 +18,14 @@ const client = createPublicClient({
 
 export const explorerLink = (address: string) => `https://testnet.bscscan.com/address/${address}`;
 
-/** Whether this address holds PaidUp's own code. A copy that was changed could show any badge it likes. */
+/** Whether PaidUp's own factory made this pay period. Anything else could show a made-up badge. */
 export async function isPaidUp(address: Address) {
-  const code = await client.getCode({ address });
-  return code !== undefined && fingerprint(code, SETTING_SLOTS) === PAIDUP_FINGERPRINT;
+  return client.readContract({
+    address: PAIDUP_FACTORY,
+    abi: FACTORY_ABI,
+    functionName: 'isPayPeriod',
+    args: [address],
+  });
 }
 
 export async function readPayPeriod(address: Address): Promise<PayPeriod> {
