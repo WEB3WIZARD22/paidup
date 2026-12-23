@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { network } from 'hardhat';
 import { type Address, type Hex, getAddress, keccak256, toHex, zeroAddress, zeroHash } from 'viem';
@@ -33,6 +33,8 @@ const DISPUTED = 5;
 const SPLIT = 6;
 
 const DAY = 24 * 60 * 60;
+const WEEK = 7 * DAY;
+const MONTH = 30 * DAY;
 const PROOF = keccak256(toHex('https://example.com/recording + random secret'));
 const FIXED_PROOF = keccak256(toHex('https://example.com/longer-recording + random secret'));
 const REASON = keccak256(toHex('Task 1: lasted 20 minutes, not 30 + random secret'));
@@ -48,12 +50,22 @@ void describe('PaidUp', async function () {
   const [employer, ada, tunde, sam, outsider, neutral] = await viem.getWalletClients();
   type Wallet = typeof employer;
 
-  // Every test gets a new contract and a new pretend dollar. The employer starts with $10,000. Payday is in 30 days.
-  async function deploy(startingUnits = usd(10_000)) {
+  // Undoes everything after each test, including moved clocks. Permission to read a hidden amount expires, so tests that
+  // jump months ahead would otherwise break the ones after them.
+  let clean: Awaited<ReturnType<typeof networkHelpers.takeSnapshot>>;
+  beforeEach(async () => {
+    clean = await networkHelpers.takeSnapshot();
+  });
+  afterEach(() => clean.restore());
+
+  // Every test gets a new contract and a new pretend dollar. The employer starts with $10,000. Payday is in 30 days,
+  // and workers then have 30 days to collect.
+  async function deploy(startingUnits = usd(10_000), timeToPayday = MONTH, collectionTime = MONTH) {
     const token = await viem.deployContract('TestDollar');
     await token.write.mint([employer.account.address, startingUnits]);
-    const payday = BigInt((await time.latest()) + 30 * DAY);
-    return viem.deployContract('PaidUp', [token.address, payday, neutral.account.address]);
+    const payday = BigInt((await time.latest()) + timeToPayday);
+    const { address } = neutral.account;
+    return viem.deployContract('PaidUp', [token.address, payday, BigInt(collectionTime), address]);
   }
   type PaidUp = Awaited<ReturnType<typeof deploy>>;
   const tokenOf = async (paidUp: PaidUp) => viem.getContractAt('TestDollar', await paidUp.read.token());
@@ -450,17 +462,22 @@ void describe('PaidUp', async function () {
     });
 
     void it('accepts only the hackathon test dollar on BNB testnet, and refuses the real BNB network', async function () {
-      const payday = BigInt((await time.latest()) + 365 * DAY);
+      const payday = BigInt(Math.floor(Date.now() / 1000) + MONTH);
       const testnet = await network.create({ network: 'hardhatMainnet', override: { chainId: 97 } });
       const fake = await testnet.viem.deployContract('TestDollar');
       await assert.rejects(
-        testnet.viem.deployContract('PaidUp', [fake.address, payday, neutral.account.address]),
+        testnet.viem.deployContract('PaidUp', [fake.address, payday, BigInt(MONTH), neutral.account.address]),
         /WrongToken/,
       );
-      await testnet.viem.deployContract('PaidUp', [BNB_TESTNET_CUSDC, payday, neutral.account.address]);
+      await testnet.viem.deployContract('PaidUp', [BNB_TESTNET_CUSDC, payday, BigInt(MONTH), neutral.account.address]);
 
       const realNetwork = await network.create({ network: 'hardhatMainnet', override: { chainId: 56 } });
-      const attempt = realNetwork.viem.deployContract('PaidUp', [BNB_TESTNET_CUSDC, payday, neutral.account.address]);
+      const attempt = realNetwork.viem.deployContract('PaidUp', [
+        BNB_TESTNET_CUSDC,
+        payday,
+        BigInt(MONTH),
+        neutral.account.address,
+      ]);
       await assert.rejects(attempt, /TestNetworksOnly/);
     });
   });
@@ -658,13 +675,13 @@ void describe('PaidUp', async function () {
       await assert.rejects(submit(paidUp, 0), /NotStarted/);
     });
 
-    void it('refuses a payday in the past, or a start after payday', async function () {
+    void it('refuses a payday in the past or too far away, or a start after payday', async function () {
       const token = await viem.deployContract('TestDollar');
-      const now = BigInt(await time.latest());
-      await assert.rejects(
-        viem.deployContract('PaidUp', [token.address, now, neutral.account.address]),
-        /InvalidPayday/,
-      );
+      const now = await time.latest();
+      for (const payday of [now, now + 366 * DAY]) {
+        const args = [token.address, BigInt(payday), BigInt(MONTH), neutral.account.address] as const;
+        await assert.rejects(viem.deployContract('PaidUp', args), /InvalidPayday/);
+      }
 
       const paidUp = await acceptedExampleTeam();
       await lock(paidUp, 1000);
@@ -835,7 +852,7 @@ void describe('PaidUp', async function () {
         const token = await viem.deployContract('TestDollar');
         const payday = BigInt((await time.latest()) + DAY);
         for (const person of [zeroAddress, employer.account.address]) {
-          const attempt = viem.deployContract('PaidUp', [token.address, payday, person]);
+          const attempt = viem.deployContract('PaidUp', [token.address, payday, BigInt(MONTH), person]);
           await assert.rejects(attempt, /InvalidNeutralPerson/);
         }
         const paidUp = await deploy();
@@ -849,6 +866,270 @@ void describe('PaidUp', async function () {
         const { pay } = await offerOf(paidUp, ada);
         await assert.rejects(read(paidUp, pay, neutral), NOT_YOURS_TO_READ);
         await assert.rejects(read(paidUp, await paidUp.read.lockedAmount(), neutral), NOT_YOURS_TO_READ);
+      });
+    });
+
+    void describe('collecting pay', function () {
+      const collect = (paidUp: PaidUp, worker: Wallet = ada) => paidUp.write.collect({ account: worker.account });
+      const close = (paidUp: PaidUp, wallet: Wallet = employer) => paidUp.write.close({ account: wallet.account });
+      const goToPayday = async (paidUp: PaidUp) => time.increaseTo(await paidUp.read.payday());
+      const collectBy = (paidUp: PaidUp, worker: Wallet = ada) => paidUp.read.collectBy([worker.account.address]);
+
+      // Starts a period with one worker, Ada, and approves the chosen tasks.
+      async function workedPeriod(approved: number[], units = usd(200), shares = SHARES, collectionTime = MONTH) {
+        const paidUp = await deploy(units, WEEK, collectionTime);
+        await offerUnits(paidUp, ada, units, AGREEMENT, shares);
+        await accept(paidUp, ada);
+        await lockUnits(paidUp, units);
+        assert.equal(await checkAndPublish(paidUp), FULLY_FUNDED);
+        for (const taskId of approved) {
+          await submit(paidUp, taskId);
+          await approve(paidUp, taskId);
+        }
+        return paidUp;
+      }
+
+      void it('pays Ada $184 of $200 for 92%, and returns $16 to the employer, like the PRD', async function () {
+        const paidUp = await workedPeriod([0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13], usd(200), ADA_TASKS);
+        await time.increaseTo((await paidUp.read.payday()) + 1n);
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), usd(184));
+        assert.equal(await read(paidUp, await paidUp.read.lockedAmount(), employer), usd(16));
+
+        await close(paidUp);
+        assert.equal(await balance(paidUp, employer.account.address), usd(16));
+        assert.equal(await balance(paidUp, paidUp.address), 0n);
+        assert.equal(await paidUp.read.lockedAmount(), zeroHash);
+        assert.equal(await paidUp.read.closed(), true);
+      });
+
+      void it('pays a whole team the right amounts, and keeps the badge', async function () {
+        const paidUp = await acceptedExampleTeam();
+        await lock(paidUp, 1500);
+        await checkAndPublish(paidUp);
+        for (const [worker, tasks] of [
+          [ada, [0, 1, 2]],
+          [tunde, [0]],
+          [sam, [0, 2]],
+        ] as const) {
+          for (const taskId of tasks) {
+            await submit(paidUp, taskId, PROOF, worker);
+            await paidUp.write.approveTask([worker.account.address, BigInt(taskId)]);
+          }
+        }
+        await time.increaseTo((await paidUp.read.payday()) + 1n);
+        for (const [worker, dollars] of [
+          [sam, 300],
+          [ada, 200],
+          [tunde, 120],
+        ] as const) {
+          await assert.rejects(close(paidUp), /WaitingForCollection/);
+          await collect(paidUp, worker);
+          assert.equal(await balance(paidUp, worker.account.address), usd(dollars));
+        }
+        assert.equal(await badgeStatus(paidUp), FULLY_FUNDED);
+        await close(paidUp);
+        assert.equal(await balance(paidUp, employer.account.address), usd(10_000 - 620));
+        assert.equal(await balance(paidUp, paidUp.address), 0n);
+      });
+
+      void it('pays from payday on, not before', async function () {
+        const paidUp = await workedPeriod([0]);
+        const payday = await paidUp.read.payday();
+        await time.increaseTo(payday - 2n);
+        await assert.rejects(collect(paidUp), /BeforePayday/);
+        await time.setNextBlockTimestamp(payday);
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), usd(80));
+      });
+
+      void it('pays each part only once', async function () {
+        const paidUp = await workedPeriod([0, 1]);
+        await goToPayday(paidUp);
+        await collect(paidUp);
+        await assert.rejects(collect(paidUp), /NothingToCollect/);
+        assert.equal(await balance(paidUp, address), usd(160));
+        assert.equal(await read(paidUp, await paidUp.read.lockedAmount(), employer), usd(40));
+      });
+
+      void it('pays undisputed work on payday, and the disputed task once it is settled', async function () {
+        const paidUp = await workedPeriod([0]);
+        await time.increaseTo((await paidUp.read.payday()) - BigInt(DAY));
+        await submit(paidUp, 1);
+        await object(paidUp, 1);
+        await paidUp.write.disputeTask([1n, REPLY], { account: ada.account });
+
+        await goToPayday(paidUp);
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), usd(80));
+        await assert.rejects(close(paidUp), /TasksNotSettled/);
+
+        await paidUp.write.decideTask([address, 1n, true], { account: neutral.account });
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), usd(160));
+      });
+
+      void it('pays when the employer or the neutral person never replied', async function () {
+        const paidUp = await workedPeriod([]);
+        await submit(paidUp, 0);
+        await submit(paidUp, 1);
+        await object(paidUp, 1);
+        await paidUp.write.disputeTask([1n, REPLY], { account: ada.account });
+        await goToPayday(paidUp);
+        await collect(paidUp);
+        // 40% approved by silence, and half of the disputed 40%.
+        assert.equal(await balance(paidUp, address), usd(120));
+      });
+
+      void it('loses nothing to rounding when pay is collected in parts', async function () {
+        // 101 units is $0.000101, which does not divide evenly.
+        const paidUp = await workedPeriod([0], 101n, [33, 33, 34]);
+        const payday = await paidUp.read.payday();
+        await time.increaseTo(payday - 10n);
+        await submit(paidUp, 1);
+        await submit(paidUp, 2);
+
+        await goToPayday(paidUp);
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), 33n);
+        await approve(paidUp, 1);
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), 66n);
+        await approve(paidUp, 2);
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), 101n);
+        assert.equal(await balance(paidUp, paidUp.address), 0n);
+      });
+
+      void it('is right for the biggest possible pay', async function () {
+        const biggestPay = 2n ** 64n - 1n;
+        const paidUp = await workedPeriod([0], biggestPay, [50, 50]);
+        await goToPayday(paidUp);
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), biggestPay / 2n);
+      });
+
+      void it('lets the employer choose the time to collect, such as a week or a month', async function () {
+        for (const collectionTime of [WEEK, 2 * WEEK, MONTH]) {
+          const paidUp = await workedPeriod([0], usd(200), SHARES, collectionTime);
+          const payday = await paidUp.read.payday();
+          assert.equal(await paidUp.read.collectionTime(), BigInt(collectionTime));
+          await time.increaseTo(payday + 1n);
+          const lastMoment = payday + BigInt(collectionTime);
+          assert.equal(await collectBy(paidUp), lastMoment);
+
+          await time.increaseTo(lastMoment - 1n);
+          await time.setNextBlockTimestamp(lastMoment);
+          await assert.rejects(close(paidUp), /WaitingForCollection/);
+          await time.increaseTo(lastMoment + 1n);
+          await close(paidUp);
+          assert.equal(await balance(paidUp, employer.account.address), usd(200));
+          await assert.rejects(collect(paidUp), /AlreadyClosed/);
+        }
+      });
+
+      void it('refuses a time to collect that is under a week or over a year', async function () {
+        for (const seconds of [0, WEEK - 1, 365 * DAY + 1]) {
+          await assert.rejects(deploy(usd(1), WEEK, seconds), /InvalidCollectionTime/);
+        }
+        for (const seconds of [WEEK, 365 * DAY]) await deploy(usd(1), WEEK, seconds);
+      });
+
+      void it('counts the time to collect from the last settled task if that is after payday', async function () {
+        const paidUp = await workedPeriod([0], usd(200), SHARES, WEEK);
+        await time.setNextBlockTimestamp(await paidUp.read.payday());
+        await submit(paidUp, 1);
+        await time.increase(DAY);
+        assert.equal(await collectBy(paidUp), 0n);
+
+        // Decided by a person.
+        await object(paidUp, 1);
+        await paidUp.write.disputeTask([1n, REPLY], { account: ada.account });
+        await time.increase(DAY);
+        await paidUp.write.decideTask([address, 1n, false], { account: neutral.account });
+        assert.equal(await collectBy(paidUp), BigInt((await time.latest()) + WEEK));
+
+        // Settled by silence.
+        const silent = await workedPeriod([], usd(200), SHARES, WEEK);
+        await time.setNextBlockTimestamp(await silent.read.payday());
+        await submit(silent, 0);
+        const deadline = await deadlineOf(silent, 0);
+        await time.increaseTo(deadline + 1n);
+        assert.equal(await collectBy(silent), deadline + BigInt(WEEK));
+      });
+
+      void it('still pays a late worker if the employer has not closed yet', async function () {
+        const paidUp = await workedPeriod([0], usd(200), SHARES, WEEK);
+        await time.increaseTo((await paidUp.read.payday()) + BigInt(MONTH));
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), usd(80));
+      });
+
+      void it('lets the employer close at once if nobody earned anything', async function () {
+        const paidUp = await workedPeriod([]);
+        await time.increaseTo((await paidUp.read.payday()) + 1n);
+        await assert.rejects(collect(paidUp), /NothingToCollect/);
+        await close(paidUp);
+        assert.equal(await balance(paidUp, employer.account.address), usd(200));
+      });
+
+      void it('refuses closing by others, twice, or before the end', async function () {
+        const notStarted = await deploy();
+        await assert.rejects(close(notStarted), /NotStarted/);
+        await assert.rejects(collect(notStarted), /NotStarted/);
+
+        const paidUp = await workedPeriod([0]);
+        await assert.rejects(close(paidUp), /TasksNotSettled/);
+        await time.increaseTo((await paidUp.read.payday()) + 1n);
+        for (const wallet of [ada, neutral, outsider]) await assert.rejects(close(paidUp, wallet), /OnlyEmployer/);
+        for (const wallet of [employer, neutral, outsider]) {
+          await assert.rejects(collect(paidUp, wallet), /NothingToCollect/);
+        }
+        await collect(paidUp);
+        await close(paidUp);
+        await assert.rejects(close(paidUp), /AlreadyClosed/);
+      });
+
+      void it('shows the paid amount only to that worker', async function () {
+        const paidUp = await workedPeriod([0]);
+        await goToPayday(paidUp);
+        await collect(paidUp);
+        const token = await tokenOf(paidUp);
+        const peek = (euint64: Hex, contractAddress: Address, user: Wallet) =>
+          fhevm.helpers.decryptUint64({ euint64, contractAddress, userAddress: user.account.address });
+
+        const wallet = await token.read.confidentialBalanceOf([address]);
+        assert.equal(await peek(wallet, token.address, ada), usd(80));
+        const left = await paidUp.read.lockedAmount();
+        assert.equal(await peek(left, paidUp.address, employer), usd(120));
+        for (const user of [tunde, neutral, outsider]) {
+          await assert.rejects(peek(wallet, token.address, user), NOT_YOURS_TO_READ);
+          await assert.rejects(peek(left, paidUp.address, user), NOT_YOURS_TO_READ);
+        }
+        await assert.rejects(peek(left, paidUp.address, ada), NOT_YOURS_TO_READ);
+        for (const euint64 of [wallet, left]) {
+          await assert.rejects(fhevm.helpers.decryptPublicUint64({ euint64 }), NOT_PUBLIC);
+        }
+      });
+
+      void it('takes up to 50 tasks for each worker', async function () {
+        const paidUp = await deploy();
+        await offerUnits(paidUp, ada, usd(200), AGREEMENT, Array<number>(50).fill(2));
+        assert.equal((await tasksOf(paidUp, ada)).length, 50);
+        const tooMany = [...Array<number>(49).fill(2), 1, 1];
+        await assert.rejects(offerUnits(paidUp, ada, usd(200), AGREEMENT, tooMany), /TooManyTasks/);
+      });
+
+      void it('takes up to 50 workers', async function () {
+        const paidUp = await deploy();
+        const { externalEuint64, inputProof } = await encrypt(paidUp, usd(1));
+        const add = (id: number) =>
+          paidUp.write.offerPay([toHex(id, { size: 20 }), AGREEMENT, [100], externalEuint64, inputProof]);
+        for (let id = 1000; id < 1050; id++) await add(id);
+        await assert.rejects(add(1050), /TooManyWorkers/);
+        // Changing an existing worker's offer still works.
+        await add(1000);
+        assert.equal((await paidUp.read.workers()).length, 50);
       });
     });
   });

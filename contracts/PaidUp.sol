@@ -9,11 +9,12 @@ import {IERC7984Receiver} from "@openzeppelin/confidential-contracts/interfaces/
 /// @title PaidUp
 /// @notice Workers accept their hidden pay, the employer locks private test dollars, and the public can see whether the
 /// pay is fully funded. Workers then submit proof of each task for the employer to review, and a neutral person settles
-/// disputes. Amounts are never made public, but task shares and results are. TEST VERSION: test networks only.
+/// disputes. From payday, workers collect what they earned, and the leftovers go back to the employer. Amounts are never
+/// made public, but task shares and results are. TEST VERSION: test networks only.
 /// @dev Amounts use 6 decimals, so $1 is 1_000_000. Texts such as agreements, proof and reasons stay off the
 /// blockchain, and only their fingerprints are stored. Fingerprints are public, so the website must add a random
 /// secret to each text first. Otherwise people could guess the text and test their guess.
-/// UNFINISHED: workers cannot collect yet, so tokens stay in this contract once the pay period starts.
+/// One contract is one pay period, such as a week or a month.
 contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     enum Badge {
         NotChecked,
@@ -50,7 +51,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         uint8 share;
         TaskStatus status;
         /// @dev Last moment for the employer to review (Submitted), for the worker to fix or dispute (Objected), or for
-        /// the neutral person to decide (Disputed).
+        /// the neutral person to decide (Disputed). Once one of them settles the task, this is when that happened.
         uint64 deadline;
         bytes32 proof;
         bytes32 reason;
@@ -65,6 +66,17 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
     /// @notice How long the neutral person has to decide a dispute. No reply splits the task's share equally.
     uint256 public constant DECISION_TIME = 3 days;
+
+    /// @notice The shortest time the employer can give workers to collect. Without it, an employer could take back earned
+    /// pay moments after payday.
+    uint256 public constant MIN_COLLECTION_TIME = 7 days;
+
+    /// @notice The longest payday and collection time, so a typing mistake cannot trap the money for centuries.
+    uint256 public constant MAX_TIME = 365 days;
+
+    /// @notice These two limits keep `close` small enough to fit in one transaction, so the leftovers cannot get stuck.
+    uint256 public constant MAX_WORKERS = 50;
+    uint256 public constant MAX_TASKS = 50;
 
     /// @dev Confidential USDC (Mock), the hackathon's private test dollar on BNB testnet.
     address private constant BNB_TESTNET_CUSDC = 0xbD875FBC6048461f703691793049Da082CeF9e78;
@@ -82,9 +94,16 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     /// @notice Last moment to submit proof for a task for the first time.
     uint256 public immutable payday;
 
+    /// @notice How long workers have to collect, chosen by the employer. It is counted from payday, or from the moment
+    /// the worker's last task is settled if that is later.
+    uint256 public immutable collectionTime;
+
     /// @notice True once the pay is proven to be fully funded. From then on the employer cannot take money back, change
     /// an offer or remove a worker.
     bool public started;
+
+    /// @notice True once the leftovers have gone back to the employer. Nothing can be collected after that.
+    bool public closed;
 
     /// @notice How many of the listed workers have accepted their current offer.
     uint256 public acceptedCount;
@@ -92,6 +111,10 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     address[] private _workers;
     mapping(address worker => Offer) private _offers;
     mapping(address worker => Task[]) private _tasks;
+
+    /// @notice The part of a worker's pay that they already collected, in hundredths of a percent.
+    mapping(address worker => uint256) public collectedBasisPoints;
+    mapping(address worker => euint64) private _collected;
 
     /// @dev Only counts tokens that really arrived.
     euint64 private _lockedAmount;
@@ -133,6 +156,14 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     error MissingReply();
     error CannotDispute();
     error NotDisputed();
+    error InvalidCollectionTime();
+    error TooManyWorkers();
+    error TooManyTasks();
+    error BeforePayday();
+    error NothingToCollect();
+    error AlreadyClosed();
+    error TasksNotSettled();
+    error WaitingForCollection();
 
     modifier onlyEmployer() {
         if (msg.sender != employer) revert OnlyEmployer();
@@ -149,17 +180,19 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         _;
     }
 
-    constructor(IERC7984 token_, uint256 payday_, address neutralPerson_) {
+    constructor(IERC7984 token_, uint256 payday_, uint256 collectionTime_, address neutralPerson_) {
         // 97 is BNB Smart Chain testnet. 31337 is the pretend blockchain on a developer's computer.
         if (block.chainid != 97 && block.chainid != 31337) revert TestNetworksOnly();
         // On the testnet, a made-up token must not be able to fund a badge.
         if (block.chainid == 97 && address(token_) != BNB_TESTNET_CUSDC) revert WrongToken();
-        if (payday_ <= block.timestamp) revert InvalidPayday();
+        if (payday_ <= block.timestamp || payday_ > block.timestamp + MAX_TIME) revert InvalidPayday();
+        if (collectionTime_ < MIN_COLLECTION_TIME || collectionTime_ > MAX_TIME) revert InvalidCollectionTime();
         if (neutralPerson_ == address(0) || neutralPerson_ == msg.sender) revert InvalidNeutralPerson();
         employer = msg.sender;
         neutralPerson = neutralPerson_;
         token = token_;
         payday = payday_;
+        collectionTime = collectionTime_;
     }
 
     /// @notice Offers a worker hidden pay for an agreement. A new offer replaces the old one and must be accepted again.
@@ -181,6 +214,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
         // When an offer is replaced, take the old pay out of the total before adding the new one.
         if (offer.status == OfferStatus.None) {
+            if (_workers.length == MAX_WORKERS) revert TooManyWorkers();
             _workers.push(worker);
         } else {
             total = FHE.sub(total, offer.pay);
@@ -277,14 +311,9 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
     /// @notice Sends all the locked tokens back to the employer. Only possible before the pay period starts.
     function unlockFunds() external onlyEmployer beforeStart {
-        euint64 amount = _lockedAmount;
-        if (!FHE.isInitialized(amount)) revert NothingLocked();
-
-        _lockedAmount = euint64.wrap(0);
+        if (!FHE.isInitialized(_lockedAmount)) revert NothingLocked();
         _clearBadge();
-
-        FHE.allowTransient(amount, address(token));
-        token.confidentialTransfer(employer, amount);
+        _returnLockedTokens();
     }
 
     /// @notice Step 1: compares the hidden locked amount with the total hidden pay. Anyone can ask for this check once
@@ -336,7 +365,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
     /// @notice Approves a task that is under review.
     function approveTask(address worker, uint256 taskId) external onlyEmployer {
-        _taskUnderReview(worker, taskId).status = TaskStatus.Approved;
+        _settle(_taskUnderReview(worker, taskId), TaskStatus.Approved);
     }
 
     /// @notice Objects to a task that is under review. The worker then has 2 days to fix or dispute it.
@@ -368,7 +397,66 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         Task storage task = _taskOf(worker, taskId);
         if (_currentStatus(task) != TaskStatus.Disputed) revert NotDisputed();
 
-        task.status = approved ? TaskStatus.Approved : TaskStatus.Rejected;
+        _settle(task, approved ? TaskStatus.Approved : TaskStatus.Rejected);
+    }
+
+    /// @notice Pays the caller what they have earned so far, from payday on. If a task is settled later, the worker can
+    /// come back for that part, so a dispute never holds back the rest. No part is ever paid twice.
+    function collect() external afterStart {
+        if (block.timestamp < payday) revert BeforePayday();
+        if (closed) revert AlreadyClosed();
+        uint256 earned = earnedBasisPoints(msg.sender);
+        if (earned == collectedBasisPoints[msg.sender]) revert NothingToCollect();
+        collectedBasisPoints[msg.sender] = earned;
+
+        // Works out everything earned so far, then takes off what was already paid, so rounding never adds up. The
+        // multiplication needs 128 bits, because a huge pay would not fit in 64.
+        euint128 share = FHE.div(FHE.mul(FHE.asEuint128(_offers[msg.sender].pay), uint128(earned)), 10_000);
+        euint64 due = FHE.asEuint64(share);
+        euint64 before = _collected[msg.sender];
+        if (FHE.isInitialized(before)) due = FHE.sub(due, before);
+
+        FHE.allowTransient(due, address(token));
+        euint64 paid = token.confidentialTransfer(msg.sender, due);
+
+        // Counts what really left, like when locking.
+        euint64 collected = FHE.add(before, paid);
+        _collected[msg.sender] = collected;
+        FHE.allowThis(collected);
+
+        euint64 locked = FHE.sub(_lockedAmount, paid);
+        _lockedAmount = locked;
+        FHE.allowThis(locked);
+        FHE.allow(locked, employer);
+    }
+
+    /// @notice Ends the pay period and returns the leftovers to the employer. Every task must be settled, and every
+    /// worker must have collected their pay or run out of time.
+    function close() external onlyEmployer afterStart {
+        if (closed) revert AlreadyClosed();
+        for (uint256 i = 0; i < _workers.length; i++) {
+            address worker = _workers[i];
+            uint256 lastMoment = collectBy(worker);
+            if (lastMoment == 0) revert TasksNotSettled();
+            if (block.timestamp <= lastMoment && earnedBasisPoints(worker) != collectedBasisPoints[worker]) {
+                revert WaitingForCollection();
+            }
+        }
+        closed = true;
+        _returnLockedTokens();
+    }
+
+    /// @notice Returns the last moment that a worker's pay is kept for them, or zero while any of their tasks is not
+    /// settled. After it they can still collect until the employer closes the pay period.
+    function collectBy(address worker) public view returns (uint256) {
+        Task[] storage tasks = _tasks[worker];
+        uint256 settledAt = payday;
+        for (uint256 i = 0; i < tasks.length; i++) {
+            TaskStatus status = _currentStatus(tasks[i]);
+            if (status != TaskStatus.Approved && status != TaskStatus.Rejected && status != TaskStatus.Split) return 0;
+            if (tasks[i].deadline > settledAt) settledAt = tasks[i].deadline;
+        }
+        return settledAt + collectionTime;
     }
 
     /// @notice Returns a worker's tasks with their status right now, including any deadline that has passed.
@@ -381,7 +469,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
     /// @notice Returns the part of a worker's pay that is earned right now, in hundredths of a percent: 9200 is 92%, and
     /// half of a 5% task is 250. This is public in this version.
-    function earnedBasisPoints(address worker) external view returns (uint256 points) {
+    function earnedBasisPoints(address worker) public view returns (uint256 points) {
         Task[] storage tasks = _tasks[worker];
         for (uint256 i = 0; i < tasks.length; i++) {
             TaskStatus status = _currentStatus(tasks[i]);
@@ -416,6 +504,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     }
 
     function _setTasks(address worker, uint8[] calldata shares) private {
+        if (shares.length > MAX_TASKS) revert TooManyTasks();
         delete _tasks[worker];
         uint256 sum = 0;
         for (uint256 i = 0; i < shares.length; i++) {
@@ -435,6 +524,19 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     function _taskUnderReview(address worker, uint256 taskId) private view returns (Task storage task) {
         task = _taskOf(worker, taskId);
         if (_currentStatus(task) != TaskStatus.Submitted) revert NotUnderReview();
+    }
+
+    function _settle(Task storage task, TaskStatus result) private {
+        task.status = result;
+        task.deadline = uint64(block.timestamp);
+    }
+
+    function _returnLockedTokens() private {
+        euint64 amount = _lockedAmount;
+        _lockedAmount = euint64.wrap(0);
+
+        FHE.allowTransient(amount, address(token));
+        token.confidentialTransfer(employer, amount);
     }
 
     /// @dev Blockchain timers do not run by themselves, so a passed deadline is worked out whenever someone looks.
