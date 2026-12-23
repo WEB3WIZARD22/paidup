@@ -130,9 +130,37 @@ export const PAIDUP_ABI = [
 
 export const FACTORY_ABI = [
   {
+    anonymous: false,
+    inputs: [
+      { indexed: true, internalType: 'address', name: 'employer', type: 'address' },
+      { indexed: true, internalType: 'address', name: 'payPeriod', type: 'address' },
+    ],
+    name: 'PayPeriodCreated',
+    type: 'event',
+  },
+  {
+    inputs: [
+      { internalType: 'contract IERC7984', name: 'token', type: 'address' },
+      { internalType: 'uint256', name: 'payday', type: 'uint256' },
+      { internalType: 'uint256', name: 'collectionTime', type: 'uint256' },
+      { internalType: 'address', name: 'neutralPerson', type: 'address' },
+    ],
+    name: 'createPayPeriod',
+    outputs: [{ internalType: 'address', name: 'payPeriod', type: 'address' }],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
     inputs: [{ internalType: 'address', name: 'payPeriod', type: 'address' }],
     name: 'isPayPeriod',
     outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [{ internalType: 'address', name: 'employer', type: 'address' }],
+    name: 'payPeriodsOf',
+    outputs: [{ internalType: 'address[]', name: '', type: 'address[]' }],
     stateMutability: 'view',
     type: 'function',
   },

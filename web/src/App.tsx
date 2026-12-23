@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { type Address, getAddress, isAddress } from 'viem';
 
+import { EmployerPage } from './EmployerPage.tsx';
 import { HomePage } from './HomePage.tsx';
 import { PublicPage } from './PublicPage.tsx';
 import { Logo } from './art.tsx';
@@ -14,6 +15,13 @@ function contractInLink(): Address | 'none' | 'wrong' {
 }
 
 export function App() {
+  if (/^\/employer\/?$/.test(window.location.pathname)) {
+    return (
+      <Frame>
+        <EmployerPage />
+      </Frame>
+    );
+  }
   const contract = contractInLink();
   return (
     <Frame>
@@ -37,9 +45,14 @@ function Frame({ children }: { children: ReactNode }) {
           <Logo height={34} />
           PaidUp
         </a>
-        <a className="header-link" href="/">
-          Check a project
-        </a>
+        <nav aria-label="Main">
+          <a className="header-link" href="/">
+            Check a project
+          </a>
+          <a className="header-link" href="/employer">
+            Pay a team
+          </a>
+        </nav>
       </header>
       <main>{children}</main>
       <footer>

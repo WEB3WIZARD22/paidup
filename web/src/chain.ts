@@ -1,10 +1,15 @@
-// Reads one pay period from BNB testnet. It only reads: no wallet, no account and no fee.
-import { type Address, createPublicClient, fallback, http } from 'viem';
+// Everything the website asks the blockchain. Reading needs no wallet and costs nothing.
+import { type Address, createPublicClient, createWalletClient, custom, fallback, http, parseEventLogs } from 'viem';
 import { bscTestnet } from 'viem/chains';
 
 import { FACTORY_ABI, PAIDUP_ABI } from './contract.ts';
 import { PAIDUP_FACTORY } from './factory.ts';
+import type { Settings } from './new-pay-period.ts';
 import type { PayPeriod } from './pay-period.ts';
+import type { Connection } from './use-wallet.ts';
+
+/** The hackathon's private test dollar. The contract accepts no other. */
+const PRIVATE_DOLLAR = '0xbD875FBC6048461f703691793049Da082CeF9e78';
 
 const client = createPublicClient({
   chain: bscTestnet,
@@ -78,4 +83,36 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
     workers,
     now: Number(block.timestamp),
   };
+}
+
+/** An employer's pay periods, newest first. */
+export async function readPayPeriodsOf(employer: Address): Promise<PayPeriod[]> {
+  const addresses = await client.readContract({
+    address: PAIDUP_FACTORY,
+    abi: FACTORY_ABI,
+    functionName: 'payPeriodsOf',
+    args: [employer],
+  });
+  return Promise.all(addresses.toReversed().map(readPayPeriod));
+}
+
+/** Asks the employer's wallet to create a pay period, and returns its address once it is on the blockchain. */
+export async function createPayPeriod({ app, account }: Connection, settings: Settings, onSent: () => void) {
+  const { payday, collectionTime, neutralPerson } = settings;
+  // A free trial run first, so a refusal never costs a fee.
+  const { request } = await client.simulateContract({
+    account,
+    address: PAIDUP_FACTORY,
+    abi: FACTORY_ABI,
+    functionName: 'createPayPeriod',
+    args: [PRIVATE_DOLLAR, BigInt(payday), BigInt(collectionTime), neutralPerson],
+  });
+  // This refuses to send anything if the wallet is not on BNB testnet.
+  const wallet = createWalletClient({ account, chain: bscTestnet, transport: custom(app.provider) });
+  const hash = await wallet.writeContract(request);
+  onSent();
+  const receipt = await client.waitForTransactionReceipt({ hash, confirmations: 2 });
+  const [created] = parseEventLogs({ abi: FACTORY_ABI, eventName: 'PayPeriodCreated', logs: receipt.logs });
+  if (receipt.status !== 'success') throw new Error('The blockchain refused to create the pay period.');
+  return created.args.payPeriod;
 }

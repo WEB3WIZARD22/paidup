@@ -78,6 +78,14 @@ button {
   font-weight: 600;
   cursor: pointer;
 }
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.main-button {
+  background: var(--green);
+  color: #fff;
+}
 button.plain {
   border: 1.5px solid currentColor;
   background: transparent;
@@ -100,8 +108,13 @@ button.plain {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 0 24px;
   padding-block: 14px;
+}
+.header nav {
+  display: flex;
+  gap: 24px;
 }
 .brand {
   display: inline-flex;
@@ -233,7 +246,7 @@ footer {
   fill: var(--seal-logo);
 }
 
-form {
+.hero form {
   width: 100%;
   max-width: 540px;
 }
@@ -242,12 +255,84 @@ label {
   margin-bottom: 8px;
   font-weight: 600;
 }
+.dashboard {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  align-items: start;
+  gap: 40px 64px;
+  padding-block: 40px 72px;
+}
+.dashboard h1 {
+  font-size: clamp(44px, 5.4vw, 64px);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: clamp(22px, 3vw, 36px);
+  border-radius: 20px;
+  background: var(--pale);
+}
+.panel input,
+.panel select {
+  width: 100%;
+  border: 1.5px solid #72867f;
+}
+.panel [aria-invalid='true'] {
+  border-color: #a32910;
+}
+.panel .problem {
+  min-height: 0;
+  margin: 0;
+  color: #a32910;
+}
+.field p {
+  margin-top: 6px;
+}
+.periods {
+  border-top: 2px solid var(--ink);
+  list-style: none;
+}
+.periods li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.periods li > :first-child {
+  flex: 1 1 200px;
+}
+.periods strong,
+.periods .note {
+  display: block;
+}
+.periods a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.badge {
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.badge.funded {
+  background: var(--green);
+  color: #fff;
+}
+.badge.short {
+  background: var(--coral);
+}
+.badge.empty {
+  background: var(--mint);
+}
 .form-row {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
 }
-input {
+input,
+select {
   flex: 1 1 240px;
   min-width: 0;
   min-height: 48px;
@@ -264,13 +349,6 @@ input {
   color: var(--rose);
   font-weight: 600;
 }
-.example {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-weight: 600;
-}
-
 .stale {
   padding-block: 14px;
   font-weight: 600;
