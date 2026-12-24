@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import type { Address, EIP1193Provider, Hex } from 'viem';
+import { type Address, type EIP1193Provider, type Hex, decodeFunctionData, toFunctionSelector } from 'viem';
 
-import { removeWorker } from '../src/chain.ts';
+import { acceptOffer, declineOffer, removeWorker } from '../src/chain.ts';
+import { PAIDUP_ABI } from '../src/contract.ts';
 import { type Connection, walletProblem } from '../src/use-wallet.ts';
 
 const EMPLOYER: Address = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
@@ -20,7 +21,7 @@ let block: number;
 /** What the website asked the wallet to send. */
 let asked: Sent | undefined;
 /** What the wallet did with it. `replacement` is what went onto the blockchain in its place. */
-let story: { trialFails?: boolean; stuck?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
+let story: { trialFails?: Hex; stuck?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
 
 const LANDS_IN = 3;
 const hex = (number: number): Hex => `0x${number.toString(16)}`;
@@ -71,7 +72,7 @@ function answer({ method, params }: Question): unknown {
 function reply(question: Question) {
   const { id, method } = question;
   if (method === 'eth_call' && story.trialFails) {
-    return { jsonrpc: '2.0', id, error: { code: 3, message: 'execution reverted', data: '0x' } };
+    return { jsonrpc: '2.0', id, error: { code: 3, message: 'execution reverted', data: story.trialFails } };
   }
   return { jsonrpc: '2.0', id, result: answer(question) };
 }
@@ -153,8 +154,37 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
   });
 
   void it('never opens the wallet for something that would fail', async () => {
-    story.trialFails = true;
+    story.trialFails = '0x';
     await assert.rejects(send(), /reverted/);
+    assert.equal(asked, undefined);
+  });
+
+  const seen = { payBox: OURS, agreement: OTHER, shares: [60, 40] };
+  const accept = () => acceptOffer(connection, PAY_PERIOD, seen, () => undefined);
+  const decline = () => declineOffer(connection, PAY_PERIOD, () => undefined);
+  const whatWasSent = () => decodeFunctionData({ abi: PAIDUP_ABI, data: asked?.data ?? '0x' });
+
+  void it('accepts exactly the pay, the words and the shares that the worker saw', async () => {
+    await accept();
+    assert.deepEqual(whatWasSent(), { functionName: 'accept', args: [OURS, OTHER, [60, 40]] });
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+  });
+
+  void it('declines an offer', async () => {
+    await decline();
+    assert.equal(whatWasSent().functionName, 'decline');
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+  });
+
+  void it('tells the worker when the offer changed just before the answer', async () => {
+    for (const reason of ['OfferChanged()', 'NoOpenOffer()']) {
+      story.trialFails = toFunctionSelector(reason);
+      for (const answering of [accept, decline]) {
+        assert.match(await wordsAfter(answering()), /just changed or removed this offer/, reason);
+      }
+    }
+    story.trialFails = toFunctionSelector('PeriodStarted()');
+    assert.doesNotMatch(await wordsAfter(accept()), /just changed or removed this offer/);
     assert.equal(asked, undefined);
   });
 });
