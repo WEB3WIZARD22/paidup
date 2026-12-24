@@ -24,7 +24,10 @@ export function walletProblem(error: unknown): string {
   for (let cause = error; cause instanceof Object; cause = 'cause' in cause ? cause.cause : undefined) {
     if (!('code' in cause)) continue;
     if (cause.code === 4001) return 'You said no in your wallet, so nothing happened.';
-    if (cause.code === -32002) return 'Your wallet is already asking you something. Open it and answer there.';
+    if (cause.code === -32002) {
+      return 'Your wallet is already asking you something. Open it and answer there. If you see nothing, close the wallet app and open it again.';
+    }
+    if (cause.code === 4100) return 'Your wallet is not connected any more. Refresh this page and connect it again.';
   }
   const text = error instanceof Error ? error.message : '';
   if (/insufficient funds/i.test(text)) return 'This wallet does not have enough test BNB for the fee.';
@@ -37,10 +40,17 @@ async function read(app: WalletApp, accounts: readonly Address[]): Promise<Conne
   return { app, account: getAddress(accounts[0]), onTestnet: chainId === bscTestnet.id };
 }
 
+/** Older wallets do not announce themselves, but leave themselves here. */
+const olderWallet = (): WalletApp[] =>
+  window.ethereum ? [{ id: 'older', name: 'your wallet', provider: window.ethereum }] : [];
+
+const LOOK_AGAIN_EVERY = 2_000;
+
 /** Finds the wallets in this browser, and follows the one the person connects. It can never see a private key. */
 export function useWallet() {
   const [apps, setApps] = useState<WalletApp[]>([]);
   const [connection, setConnection] = useState<Connection>();
+  const [asked, setAsked] = useState(false);
 
   useEffect(() => {
     const add = (app: WalletApp) => {
@@ -82,13 +92,37 @@ export function useWallet() {
     };
   }, [app]);
 
-  /** Older wallets do not announce themselves, but leave themselves here. */
-  const older = window.ethereum;
-  const choices = apps.length > 0 || !older ? apps : [{ id: 'older', name: 'your wallet', provider: older }];
+  // A phone wallet can leave its question without an answer, for example if it was locked or the person left the app. So
+  // after asking, this also looks by itself whether the wallet is connected by now. Looking never opens the wallet.
+  const connected = connection !== undefined;
+  useEffect(() => {
+    if (!asked || connected) return;
+    const look = () => {
+      for (const choice of apps.length > 0 ? apps : olderWallet()) {
+        choice.provider
+          .request({ method: 'eth_accounts' })
+          .then((accounts) => read(choice, accounts))
+          .then((found) => {
+            if (found) setConnection((now) => now ?? found);
+          })
+          .catch(() => undefined);
+      }
+    };
+    const timer = setInterval(look, LOOK_AGAIN_EVERY);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [asked, connected, apps]);
+
+  const choices = apps.length > 0 ? apps : olderWallet();
 
   async function connect(choice: WalletApp) {
+    setAsked(true);
     const accounts = await choice.provider.request({ method: 'eth_requestAccounts' });
-    setConnection(await read(choice, accounts));
+    const found = await read(choice, accounts);
+    if (!found)
+      throw new PlainProblem('Your wallet did not share an address. Choose one in your wallet, then try again.');
+    setConnection(found);
   }
 
   async function switchToTestnet({ app: { provider } }: Connection) {
