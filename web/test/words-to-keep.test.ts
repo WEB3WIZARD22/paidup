@@ -21,7 +21,7 @@ const agreement = writeAgreement({
 });
 const proof = writeNote('proof', { payPeriod, worker: ada, task: 0 }, 'https://example.com/a');
 const reason = writeNote('reason', { payPeriod, worker: ada, task: 1 }, 'The second post is missing');
-const open = { status: 0, resent: 0, deadline: 0, proof: nothing, reason: nothing };
+const open = { proof: nothing, reason: nothing };
 const worker = {
   address: ada,
   agreement: agreement.fingerprint,
