@@ -123,7 +123,7 @@ function Facts({ period }: { period: PayPeriod }) {
         <Fact name="Payday" note={`${weekday(payday)}, ${time(payday)} UTC`}>
           {date(payday)}
         </Fact>
-        <Fact name="Time to collect" note="Longer if a task is settled after payday">
+        <Fact name="Time to collect" note="After payday, or longer if a task is settled late">
           {duration(collectionTime)}
         </Fact>
         <Fact name="Total pay" note="Hidden from everyone here">

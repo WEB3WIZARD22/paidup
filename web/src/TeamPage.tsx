@@ -136,7 +136,7 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
         <strong>{name}</strong>
         <span className="note">
           {agreement?.name ? `${shorten(worker.address)}. ` : ''}
-          {[workerStatus(worker, period.started), collectNews(period, worker)].filter(Boolean).join('. ')}
+          {[workerStatus(worker, period.started), collectNews(worker)].filter(Boolean).join('. ')}
         </span>
       </span>
       <span>Pay hidden</span>

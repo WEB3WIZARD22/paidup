@@ -1,8 +1,8 @@
-// What happens from payday on: workers collect, then the employer closes. Nothing here talks to the blockchain.
+// How a pay period ends: workers collect what they earned, then the employer closes. Nothing here talks to the blockchain.
 import { type PayPeriod, type Worker, moment } from './pay-period.ts';
 
 type Earner = Pick<Worker, 'earned' | 'collected' | 'collectBy'>;
-type Period = Pick<PayPeriod, 'closed' | 'now' | 'payday'>;
+type Period = Pick<PayPeriod, 'closed' | 'now'>;
 
 /** The contract counts in hundredths of a percent. */
 export const percent = (hundredths: number) => `${String(hundredths / 100)}%`;
@@ -13,15 +13,11 @@ export function due(pay: bigint, { earned, collected }: Pick<Earner, 'earned' | 
   return part(earned) - part(collected);
 }
 
-export type Payday = { title: string; text: string; canCollect: boolean };
+export type Collecting = { title: string; text: string; canCollect: boolean };
 
 /** Where a worker stands with collecting. */
-export function yourPayday({ closed, now, payday }: Period, { earned, collected, collectBy }: Earner): Payday {
-  const say = (title: string, text: string, canCollect = false): Payday => ({ title, text, canCollect });
-  if (!closed && now < payday) {
-    const soFar = earned > 0 ? `So far you earned ${percent(earned)} of your pay.` : 'No task is approved yet.';
-    return say('Payday', `${soFar} You can collect from ${moment(payday)}.`);
-  }
+export function yourPay({ closed, now }: Period, { earned, collected, collectBy }: Earner): Collecting {
+  const say = (title: string, text: string, canCollect = false): Collecting => ({ title, text, canCollect });
   if (!closed && earned > collected) {
     const ready =
       collected > 0
@@ -30,8 +26,8 @@ export function yourPayday({ closed, now, payday }: Period, { earned, collected,
     return say('Collect your pay', `${ready} ${howLong(now, collectBy)}`, true);
   }
   if (!closed && collectBy === 0) {
-    const soFar = collected > 0 ? `You collected ${percent(collected)} of your pay. ` : '';
-    return say('Not finished yet', `${soFar}A task is not settled yet. Come back when it is.`);
+    const soFar = collected > 0 ? `You collected ${percent(collected)} of your pay so far. ` : '';
+    return say('Your pay', `${soFar}As soon as a task is approved, you can collect its pay here.`);
   }
   if (earned > collected) {
     return say(
@@ -44,7 +40,7 @@ export function yourPayday({ closed, now, payday }: Period, { earned, collected,
 }
 
 function howLong(now: number, collectBy: number) {
-  if (collectBy === 0) return 'A task is not settled yet. You can come back for that part once it is.';
+  if (collectBy === 0) return 'You can collect now, and come back when another task is approved.';
   if (now > collectBy) return 'Your time is over, so collect now, before the employer closes the pay period.';
   return `Collect it before ${moment(collectBy)}. After that, the employer can take it back.`;
 }
@@ -62,8 +58,9 @@ export function whyNotClose({ now, workers }: Pick<PayPeriod, 'now' | 'workers'>
   return `You can close once every worker has collected, or after ${moment(last)}.`;
 }
 
-/** Whether a worker already collected, for the employer. Before payday there is nothing to say. */
-export function collectNews({ now, payday, started }: Pick<PayPeriod, 'now' | 'payday' | 'started'>, worker: Earner) {
-  if (!started || now < payday || worker.earned === 0) return '';
-  return worker.earned === worker.collected ? 'Collected everything earned' : 'Has not collected everything yet';
+/** Whether a worker already collected, for the employer. */
+export function collectNews({ earned, collected, collectBy }: Earner) {
+  if (earned === 0) return '';
+  if (earned !== collected) return 'Has not collected everything yet';
+  return collectBy === 0 ? 'Collected everything earned so far' : 'Collected everything earned';
 }

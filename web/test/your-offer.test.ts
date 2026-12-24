@@ -21,15 +21,24 @@ void describe('where a worker stands', () => {
 
   void it('tells the worker to wait until the pay is fully funded', () => {
     assert.match(standing(period, accepted).meaning, /Do not start work yet/);
-    assert.match(standing({ ...period, started: true }, accepted).meaning, /can start your tasks/);
+    assert.match(standing({ ...period, started: true }, accepted).meaning, /can start your tasks.*collect its pay/);
     assert.match(standing({ ...period, now: period.now + 1 }, accepted).meaning, /not fully funded in time/);
   });
 
-  void it('sends the worker to their pay from payday on', () => {
+  void it('sends the worker to their pay as soon as there is some', () => {
+    const working = { ...period, started: true };
+    const some = { ...accepted, earned: 4500 };
+    assert.match(standing(working, some).title, /pay is ready/);
+    // The first part is collected, and another task is still open.
+    assert.match(standing(working, { ...some, collected: 4500 }).title, /pay is locked/);
+    assert.match(standing(working, { ...some, collected: 4500, collectBy: 3000 }).title, /work is done/);
+  });
+
+  void it('does not promise more pay after payday than there is', () => {
     const payday = { ...period, started: true, now: PAYDAY };
     const earned = { ...accepted, earned: 4500, collectBy: PAYDAY + DAY };
-    assert.match(standing(payday, accepted).title, /Payday/);
-    assert.match(standing(payday, earned).title, /Payday/);
+    assert.match(standing(payday, accepted).meaning, /not settled yet/);
+    assert.match(standing(payday, earned).title, /pay is ready/);
     assert.match(standing(payday, { ...earned, collected: 4500 }).meaning, /nothing more to collect/);
   });
 

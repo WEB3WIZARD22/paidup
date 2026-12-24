@@ -162,7 +162,7 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
         id="payday"
         label="Payday"
         problem={problems.payday}
-        note={`The last day to send proof of work, and the first day to collect pay.${payday === undefined ? '' : ` Everyone must accept, and the pay must be fully funded, before ${moment(startBy(payday))}.`}`}
+        note={`The last day to send proof of work. Workers can collect the pay for a task as soon as you approve it.${payday === undefined ? '' : ` Everyone must accept, and the pay must be fully funded, before ${moment(startBy(payday))}.`}`}
       >
         <input
           type="date"
@@ -183,8 +183,8 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
         label="Time workers have to collect"
         note={
           payday === undefined
-            ? 'After this, you can take back pay that nobody collected.'
-            : `Pay can be collected from ${moment(payday)} until ${date(payday + draft.collectionDays * DAY)}, or longer if a task is settled late.`
+            ? 'Counted from payday. After this, you can take back pay that nobody collected.'
+            : `Workers have until ${date(payday + draft.collectionDays * DAY)} to collect, or longer if a task is settled late.`
         }
       >
         <select

@@ -137,8 +137,8 @@ function HowItWorks() {
             amount.
           </p>
           <p>
-            <strong>Workers collect their pay.</strong> They send proof of each task, and collect from payday. If the
-            two sides cannot agree on a task, its pay is split in half.
+            <strong>Workers collect their pay.</strong> They send proof of each task, and collect its pay as soon as it
+            is approved. If the two sides cannot agree on a task, its pay is split in half.
           </p>
         </div>
         <div className="try">

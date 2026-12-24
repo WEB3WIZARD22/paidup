@@ -950,14 +950,56 @@ void describe('PaidUp', async function () {
         assert.equal(await balance(paidUp, paidUp.address), 0n);
       });
 
-      void it('pays from payday on, not before', async function () {
-        const paidUp = await workedPeriod([0]);
-        const payday = await paidUp.read.payday();
-        await time.increaseTo(payday - 2n);
-        await assert.rejects(collect(paidUp), /BeforePayday/);
-        await time.setNextBlockTimestamp(payday);
+      const isBeforePayday = async (paidUp: PaidUp) => {
+        assert.ok(BigInt(await time.latest()) < (await paidUp.read.payday()), 'payday has already passed');
+      };
+
+      void it('pays each task as soon as it is approved, without waiting for payday', async function () {
+        const paidUp = await workedPeriod([]);
+        await assert.rejects(collect(paidUp), /NothingToCollect/);
+        await submit(paidUp, 0);
+        await assert.rejects(collect(paidUp), /NothingToCollect/);
+        await approve(paidUp, 0);
         await collect(paidUp);
         assert.equal(await balance(paidUp, address), usd(80));
+
+        await assert.rejects(collect(paidUp), /NothingToCollect/);
+        await submit(paidUp, 1);
+        await approve(paidUp, 1);
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), usd(160));
+        await isBeforePayday(paidUp);
+        // The last task can still be done, so the rest of the money stays locked.
+        await assert.rejects(close(paidUp), /TasksNotSettled/);
+      });
+
+      void it('pays before payday after 3 days of silence, and half of a disputed task at once', async function () {
+        const paidUp = await workedPeriod([]);
+        await submit(paidUp, 0);
+        await object(paidUp, 0);
+        await assert.rejects(collect(paidUp), /NothingToCollect/);
+        await paidUp.write.disputeTask([0n], { account: ada.account });
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), usd(40));
+
+        await submit(paidUp, 1);
+        await time.increaseTo((await deadlineOf(paidUp, 1)) + 1n);
+        await collect(paidUp);
+        assert.equal(await balance(paidUp, address), usd(120));
+        await isBeforePayday(paidUp);
+      });
+
+      void it('lets a one-time job be paid and closed on the same day', async function () {
+        const paidUp = await workedPeriod([], usd(200), [100]);
+        const began = await time.latest();
+        await submit(paidUp, 0);
+        await approve(paidUp, 0);
+        await assert.rejects(close(paidUp), /WaitingForCollection/);
+        await collect(paidUp);
+        await close(paidUp);
+        assert.equal(await balance(paidUp, address), usd(200));
+        assert.equal(await balance(paidUp, employer.account.address), 0n);
+        assert.ok((await time.latest()) - began < DAY);
       });
 
       void it('pays each part only once', async function () {

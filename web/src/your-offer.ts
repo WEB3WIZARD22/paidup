@@ -18,12 +18,15 @@ export function standing({ closed, now, payday, started }: Period, worker: Known
   const { offerStatus, earned, collected, collectBy } = worker;
   const say = (title: string, meaning: string, canAnswer = false): Standing => ({ title, meaning, canAnswer });
   if (closed) return say('This pay period is over', 'Everything here is finished. You can still look at your pay.');
-  if (started && now >= payday) {
-    if (earned === collected && collectBy > 0)
-      return say('Your work is done', 'There is nothing more to collect here.');
-    return say('Payday is here', 'You can collect the pay for every task that is approved.');
+  if (started && earned > collected) {
+    return say('Your pay is ready', 'You can collect what you earned right now.');
   }
-  if (started) return say('Your pay is locked', 'All the pay for your team is locked, so you can start your tasks.');
+  if (started && collectBy > 0) return say('Your work is done', 'There is nothing more to collect here.');
+  if (started && now >= payday) {
+    return say('Payday has passed', 'A task is not settled yet. If it is approved, you can still collect its pay.');
+  }
+  if (started)
+    return say('Your pay is locked', 'You can start your tasks. As soon as one is approved, you can collect its pay.');
   if (isTooLate({ now, payday })) {
     return say('Too late to start', 'The pay was not fully funded in time. Do not start work.');
   }

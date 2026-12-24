@@ -331,10 +331,10 @@ function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerP
 function Rules({ period }: { period: PayPeriod }) {
   return (
     <dl className="rules">
-      <dt>Payday</dt>
+      <dt>Payday, the last day to send proof</dt>
       <dd>{moment(period.payday)}</dd>
-      <dt>Time to collect</dt>
-      <dd>{duration(period.collectionTime)}</dd>
+      <dt>When you can collect</dt>
+      <dd>As soon as a task is approved, until {duration(period.collectionTime)} after payday</dd>
       <dt>If the employer does not reply to your proof in 3 days</dt>
       <dd>That task is approved</dd>
       <dt>If the employer sends your proof back</dt>

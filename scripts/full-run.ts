@@ -387,25 +387,7 @@ for (const { name, plans, wallet } of team) {
   }
 }
 
-console.log('\n8. Waiting for payday');
-if (isTestnet) {
-  if (payday - (await chainTime()) > LONGEST_WAIT) {
-    const passed = results.filter(Boolean).length;
-    console.log(`   Payday is ${new Date(Number(payday) * 1000).toUTCString()}.`);
-    console.log(`   So far ${String(passed)} of ${String(results.length)} checks passed.`);
-    console.log('\nPAUSED: run the same command again after payday, and it carries on from here.');
-    process.exit(passed === results.length ? 0 : 1);
-  }
-  for (let now = await chainTime(); now <= payday; now = await chainTime()) {
-    console.log(`   About ${String((payday - now) / MINUTE + 1n)} minutes left. Keep this window open.`);
-    await sleep(Number(payday - now < MINUTE ? payday - now + 2n : MINUTE) * 1000);
-  }
-} else if ((await chainTime()) <= payday) {
-  await networkHelpers.time.increaseTo(payday + 1n);
-}
-console.log('   It is payday');
-
-console.log('\n9. Collecting pay');
+console.log('\n8. Collecting pay, without waiting for payday');
 let paidOut = 0n;
 for (const { name, pay, wallet } of team) {
   const { address } = wallet.account;
@@ -422,6 +404,24 @@ for (const { name, pay, wallet } of team) {
     received === expected,
   );
 }
+
+console.log('\n9. Waiting for payday, because one task was never done');
+if (isTestnet) {
+  if (payday - (await chainTime()) > LONGEST_WAIT) {
+    const passed = results.filter(Boolean).length;
+    console.log(`   Payday is ${new Date(Number(payday) * 1000).toUTCString()}.`);
+    console.log(`   So far ${String(passed)} of ${String(results.length)} checks passed.`);
+    console.log('\nPAUSED: run the same command again after payday, and it carries on from here.');
+    process.exit(passed === results.length ? 0 : 1);
+  }
+  for (let now = await chainTime(); now <= payday; now = await chainTime()) {
+    console.log(`   About ${String((payday - now) / MINUTE + 1n)} minutes left. Keep this window open.`);
+    await sleep(Number(payday - now < MINUTE ? payday - now + 2n : MINUTE) * 1000);
+  }
+} else if ((await chainTime()) <= payday) {
+  await networkHelpers.time.increaseTo(payday + 1n);
+}
+console.log('   It is payday');
 
 console.log('\n10. Closing the pay period');
 if (!(await paidUp.read.closed())) {
