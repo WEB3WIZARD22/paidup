@@ -8,6 +8,11 @@ const RESULT = { box: '0xaa', proof: '0xbb' } as const;
 
 /** The background workers that the page started. The test plays their part. */
 let workers: PretendWorker[];
+/** The one that got the newest message. */
+let current: PretendWorker;
+const remember = (worker: PretendWorker) => {
+  current = worker;
+};
 class PretendWorker extends EventTarget {
   heard: ToWorker[] = [];
   constructor() {
@@ -15,6 +20,7 @@ class PretendWorker extends EventTarget {
     workers.push(this);
   }
   postMessage(message: ToWorker) {
+    remember(this);
     this.heard.push(message);
   }
   say(data: unknown) {
@@ -57,6 +63,21 @@ void it('starts again with a new worker after the encryption could not start', a
   assert.equal(workers.length, 2);
   workers[1].say({ id: workers[1].job(), result: RESULT });
   await third;
+});
+
+void it('asks to refresh when the background worker did not load, and then starts a new one', async () => {
+  // An earlier test left a working worker behind, so this first replaces it.
+  prepareEncryption();
+  const press = () => hide(1n, WALLET, WALLET, () => undefined);
+  const first = press();
+  const worker = current;
+  worker.dispatchEvent(new Event('error'));
+  await assert.rejects(first, /Refresh the page/);
+
+  const second = press();
+  assert.notEqual(current, worker);
+  current.say({ id: current.job(), result: RESULT });
+  assert.deepEqual(await second, RESULT);
 });
 
 void it('never says 99% for minutes, because that looks stuck', () => {

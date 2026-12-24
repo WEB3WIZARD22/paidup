@@ -1,7 +1,7 @@
 // Hides and opens amounts in this browser. The work happens in the background, because it would freeze the page.
 import type { Address, Hex, TypedDataDefinition } from 'viem';
 
-import { problemWords } from './permission-time.ts';
+import { NOT_LOADED, problemWords } from './permission-time.ts';
 import { PlainProblem } from './use-wallet.ts';
 
 /** A number that is locked in a box on the blockchain, and the contract that holds it. */
@@ -85,7 +85,8 @@ function startBackground() {
   });
   worker.addEventListener('error', ({ message }) => {
     replace();
-    for (const id of waiting.keys()) fail(id, message);
+    // Without a message, the file itself did not load. That also happens to a tab from before a new version.
+    for (const id of waiting.keys()) fail(id, message || NOT_LOADED);
   });
   background = worker;
   return worker;

@@ -4,12 +4,17 @@ import { createFhevmDecryptClient, createFhevmEncryptClient, setFhevmRuntimeConf
 import { type Address, type Hex, type TypedDataDefinition, createPublicClient, http } from 'viem';
 import { bscTestnet, sepolia } from 'viem/chains';
 
-// The kit has no official way to load its program early. This is the same file that it loads by itself later.
+// The kit has no official way to load its programs early. These are the same files that it loads by itself later.
 import {
   DEFAULT_TFHE_VERSION,
   loadTfheLib,
   loadTfheWasmBase64,
 } from '../node_modules/@fhevm/sdk/_esm/wasm/tfhe/loadTfheLib.js';
+import {
+  DEFAULT_TKMS_VERSION,
+  loadKmsLib,
+  loadKmsWasmBase64,
+} from '../node_modules/@fhevm/sdk/_esm/wasm/tkms/loadKmsLib.js';
 import { getEncryptionFiles, persistently } from './encryption-files.ts';
 import type { FromWorker, Job, ToWorker } from './encryption.ts';
 import { inGroups } from './groups.ts';
@@ -56,18 +61,27 @@ async function startHiding() {
   return client;
 }
 
-let hiding: ReturnType<typeof startHiding> | undefined;
-function getReadyToHide() {
-  hiding ??= startHiding().catch((error: unknown) => {
-    // The kit remembers a failed start, so the next try needs a new worker.
-    answer({ broken: true });
-    throw error;
-  });
-  return hiding;
+/** The kit remembers a failed start, so the next try needs a new worker. */
+function failedStart(error: unknown): never {
+  answer({ broken: true });
+  throw error;
 }
 
-/** Opening needs no big download. */
-const opening = createFhevmDecryptClient({ publicClient, chain: zamaBscTestnet });
+let hiding: ReturnType<typeof startHiding> | undefined;
+const getReadyToHide = () => (hiding ??= startHiding().catch(failedStart));
+
+/** Opening only needs a small program. */
+async function startOpening() {
+  await persistently(() => Promise.all([loadKmsLib(DEFAULT_TKMS_VERSION), loadKmsWasmBase64(DEFAULT_TKMS_VERSION)]));
+  const client = createFhevmDecryptClient({ publicClient, chain: zamaBscTestnet });
+  await client.ready;
+  return client;
+}
+
+let opening: ReturnType<typeof startOpening> | undefined;
+const getReadyToOpen = () => (opening ??= startOpening().catch(failedStart));
+// Already now, so it is ready when somebody presses the button. A problem is only shown once it is needed.
+getReadyToOpen().catch(() => undefined);
 
 const signatures = new Map<number, { resolve: (signature: Hex) => void; reject: (reason: Error) => void }>();
 
@@ -83,8 +97,9 @@ async function makePermit(id: number, user: Address, contracts: Address[]) {
   const time = permissionTime(Math.floor(Date.now() / 1000), Number(timestamp));
   if (!time) throw new Error(WRONG_CLOCK);
   const until = Date.now() + time.usableFor * 1000;
-  const transportKeyPair = await opening.generateTransportKeyPair();
-  const signedPermit = await opening.signLegacyDecryptionPermit({
+  const client = await getReadyToOpen();
+  const transportKeyPair = await client.generateTransportKeyPair();
+  const signedPermit = await client.signLegacyDecryptionPermit({
     contractAddresses: contracts,
     startTimestamp: time.start,
     durationSeconds: PERMISSION_LASTS,
@@ -128,16 +143,17 @@ async function run(id: number, job: Job) {
     });
     return { box: encryptedValue, proof: inputProof };
   }
+  const client = await getReadyToOpen();
   if (job.kind === 'open') {
     const { transportKeyPair, signedPermit } = await getPermit(id, job.user, job.contracts);
     const pairs = job.boxes.map(({ box, contract }) => ({ encryptedValue: box, contractAddress: contract }));
     const opened = await inGroups(pairs, (group) =>
-      patiently(() => opening.decryptValuesFromPairs({ pairs: group, transportKeyPair, signedPermit })),
+      patiently(() => client.decryptValuesFromPairs({ pairs: group, transportKeyPair, signedPermit })),
     );
     return opened.map(({ value }) => BigInt(value));
   }
   const { clearValues, checkSignaturesArgs } = await patiently(() =>
-    opening.decryptPublicValuesWithSignatures({ encryptedValues: [job.box] }),
+    client.decryptPublicValuesWithSignatures({ encryptedValues: [job.box] }),
   );
   return { yes: clearValues[0].value === true, proof: checkSignaturesArgs.decryptionProof };
 }
