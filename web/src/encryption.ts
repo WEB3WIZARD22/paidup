@@ -1,6 +1,7 @@
 // Hides and opens amounts in this browser. The work happens in the background, because it would freeze the page.
 import type { Address, Hex, TypedDataDefinition } from 'viem';
 
+import { problemWords } from './permission-time.ts';
 import { PlainProblem } from './use-wallet.ts';
 
 /** A number that is locked in a box on the blockchain, and the contract that holds it. */
@@ -35,8 +36,7 @@ let onDownload: ((percent: number) => void) | undefined;
 
 function fail(id: number, reason: string) {
   console.warn('The encryption did not work', reason);
-  const words = 'Zama’s encryption service did not answer. Check your internet, then try again.';
-  waiting.get(id)?.reject(new PlainProblem(words));
+  waiting.get(id)?.reject(new PlainProblem(problemWords(reason)));
   waiting.delete(id);
 }
 
