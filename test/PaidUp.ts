@@ -580,6 +580,52 @@ void describe('PaidUp', async function () {
       assert.equal(await percent(paidUp), 40);
     });
 
+    void it('lets the worker send new proof only twice, so the end can never be put off forever', async function () {
+      const paidUp = await startedPeriod();
+      const payday = await paidUp.read.payday();
+      await time.setNextBlockTimestamp(payday);
+      await submit(paidUp, 0);
+      // Both sides wait until the last second each time.
+      const lastSecond = async () => time.setNextBlockTimestamp(await deadlineOf(paidUp, 0));
+      for (const resent of [1, 2]) {
+        await lastSecond();
+        await object(paidUp, 0);
+        await lastSecond();
+        await submit(paidUp, 0, FIXED_PROOF);
+        assert.equal((await tasksOf(paidUp, ada))[0].resent, resent);
+      }
+      await lastSecond();
+      await object(paidUp, 0);
+      await assert.rejects(submit(paidUp, 0, FIXED_PROOF), /NoResendsLeft/);
+      assert.equal(await statusOf(paidUp, 0), OBJECTED);
+
+      // Three reviews of 3 days and three replies of 2 days: 15 days after payday it is always over.
+      await time.increaseTo(payday + BigInt(15 * DAY) + 1n);
+      assert.equal(await statusOf(paidUp, 0), REJECTED);
+      await paidUp.write.close();
+      assert.equal(await balance(paidUp, employer.account.address), usd(200));
+    });
+
+    void it('counts new proof for each task separately, and still allows disagreeing after the last one', async function () {
+      const paidUp = await startedPeriod();
+      await submit(paidUp, 0);
+      for (let round = 0; round < 2; round++) {
+        await object(paidUp, 0);
+        await submit(paidUp, 0, FIXED_PROOF);
+      }
+      await object(paidUp, 0);
+      await submit(paidUp, 1);
+      await object(paidUp, 1);
+      await submit(paidUp, 1, FIXED_PROOF);
+      assert.deepEqual(
+        (await tasksOf(paidUp, ada)).map((task) => task.resent),
+        [2, 1, 0],
+      );
+      await paidUp.write.disputeTask([0n], { account: ada.account });
+      assert.equal(await statusOf(paidUp, 0), SPLIT);
+      assert.equal(await percent(paidUp), 20);
+    });
+
     void it('rejects a task that is not fixed within 2 days', async function () {
       const paidUp = await startedPeriod();
       await submit(paidUp, 0);

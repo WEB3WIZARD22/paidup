@@ -50,6 +50,8 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         /// @dev Percentage of the worker's pay. A worker's shares add up to 100.
         uint8 share;
         TaskStatus status;
+        /// @dev How many times the worker has sent new proof after an objection.
+        uint8 resent;
         /// @dev Last moment for the employer to review (Submitted), or for the worker to fix or dispute (Objected). Once
         /// one of them settles the task, this is when that happened.
         uint64 deadline;
@@ -62,6 +64,10 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
     /// @notice How long the worker has to fix or dispute a task after an objection.
     uint256 public constant FIX_TIME = 2 days;
+
+    /// @notice How many times a worker can send new proof for one task. After that they can only disagree or accept the
+    /// objection. Without this limit, a worker could send the same proof forever, and the employer could never close.
+    uint256 public constant MAX_RESENDS = 2;
 
     /// @notice The shortest time the employer can give workers to collect. Without it, an employer could take back earned
     /// pay moments after payday.
@@ -142,6 +148,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     error MissingProof();
     error MissingReason();
     error CannotSubmit();
+    error NoResendsLeft();
     error NotUnderReview();
     error CannotDispute();
     error InvalidCollectionTime();
@@ -337,13 +344,18 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         if (isFunded) started = true;
     }
 
-    /// @notice Submits proof for one of the caller's own tasks, or a fix after an objection.
+    /// @notice Submits proof for one of the caller's own tasks, or a fix after an objection. Each task can be fixed at
+    /// most twice.
     /// @param proof The fingerprint of the proof.
     function submitProof(uint256 taskId, bytes32 proof) external afterStart {
         if (proof == 0) revert MissingProof();
         Task storage task = _taskOf(msg.sender, taskId);
         TaskStatus status = _currentStatus(task);
         if (status != TaskStatus.Open && status != TaskStatus.Objected) revert CannotSubmit();
+        if (status == TaskStatus.Objected) {
+            if (task.resent == MAX_RESENDS) revert NoResendsLeft();
+            task.resent++;
+        }
 
         task.status = TaskStatus.Submitted;
         task.proof = proof;
@@ -485,7 +497,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         for (uint256 i = 0; i < shares.length; i++) {
             if (shares[i] == 0) revert InvalidShares();
             sum += shares[i];
-            _tasks[worker].push(Task(shares[i], TaskStatus.Open, 0, 0, 0));
+            _tasks[worker].push(Task(shares[i], TaskStatus.Open, 0, 0, 0, 0));
         }
         if (sum != 100) revert InvalidShares();
     }
