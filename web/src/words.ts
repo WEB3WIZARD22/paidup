@@ -4,9 +4,19 @@ import { type Hex, keccak256, stringToBytes } from 'viem';
 
 export const fingerprintOf = (text: string) => keccak256(stringToBytes(text));
 
+/** The most that one of our own links can hold: an agreement, and a note for each of 50 tasks. */
+const MOST_TEXTS = 51;
+/** An agreement with 50 tasks and every box full stays well below this. */
+export const LONGEST_TEXT = 100_000;
+
 const place = (fingerprint: Hex) => `paidup-words-${fingerprint}`;
 /** For browsers that do not let a website save anything. */
 const thisVisit = new Map<Hex, string>();
+
+/** Remembers a text until the page is closed. */
+export function rememberWords(text: string) {
+  thisVisit.set(fingerprintOf(text), text);
+}
 
 /** Keeps a text, and says whether it will still be here after the page is closed. */
 export function keepWords(text: string) {
@@ -49,8 +59,11 @@ function decode(words: string): string | undefined {
 /** A link with these texts. Browsers never send the part after the # to a server, so only people with the link can read it. */
 export const privateLink = (page: string, texts: string[]) => `${page}#${texts.map(encode).join('.')}`;
 
-/** The texts in the part of a link after the #, without any that are damaged. */
+/** The texts in the part of a link after the #, without any that are damaged or far too long to be real. */
 export function textsInLink(hash: string): string[] {
-  const parts = hash.replace(/^#/, '').split('.');
-  return parts.filter((part) => part !== '').flatMap((part) => decode(part) ?? []);
+  const parts = hash.replace(/^#/, '').split('.', MOST_TEXTS);
+  return parts
+    .filter((part) => part !== '' && part.length <= LONGEST_TEXT * 4)
+    .flatMap((part) => decode(part) ?? [])
+    .filter((text) => text.length <= LONGEST_TEXT);
 }
