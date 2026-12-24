@@ -439,6 +439,11 @@ button.link {
   border-top: 2px solid var(--ink);
   list-style: none;
 }
+/* People type these words. A long link or name must not make the page wider than the screen. */
+.periods,
+.panel [role='status'] {
+  overflow-wrap: anywhere;
+}
 .periods li {
   display: flex;
   flex-wrap: wrap;

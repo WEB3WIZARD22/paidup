@@ -19,8 +19,14 @@ export function writeAgreement({ payPeriod, worker, tasks }: Agreement) {
 
 const place = (fingerprint: Hex) => `paidup-agreement-${fingerprint}`;
 
+/** Saves the agreement, and says whether that worked. The browser can be full, or not allow it. */
 export function saveAgreement(fingerprint: Hex, saved: SavedAgreement) {
-  localStorage.setItem(place(fingerprint), JSON.stringify(saved));
+  try {
+    localStorage.setItem(place(fingerprint), JSON.stringify(saved));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The agreement with this fingerprint, or `undefined` if this browser does not have it or it was changed. */
