@@ -59,6 +59,10 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         bytes32 reason;
     }
 
+    /// @notice The shortest time between "Fully funded" and payday. Without it, an employer could start one second before
+    /// payday, when nobody can do any task, and still show a "Fully funded" badge.
+    uint256 public constant MIN_WORK_TIME = 3 days;
+
     /// @notice How long the employer has to review proof. No reply counts as approval.
     uint256 public constant REVIEW_TIME = 3 days;
 
@@ -141,7 +145,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     error AlreadyChecked();
     error NothingToPublish();
     error InvalidPayday();
-    error PaydayPassed();
+    error TooCloseToPayday();
     error InvalidShares();
     error NotStarted();
     error InvalidTask();
@@ -181,7 +185,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         if (block.chainid != 97 && block.chainid != 31337) revert TestNetworksOnly();
         // On the testnet, a made-up token must not be able to fund a badge.
         if (block.chainid == 97 && address(token_) != BNB_TESTNET_CUSDC) revert WrongToken();
-        if (payday_ <= block.timestamp || payday_ > block.timestamp + MAX_TIME) revert InvalidPayday();
+        if (payday_ < block.timestamp + MIN_WORK_TIME || payday_ > block.timestamp + MAX_TIME) revert InvalidPayday();
         if (collectionTime_ < MIN_COLLECTION_TIME || collectionTime_ > MAX_TIME) revert InvalidCollectionTime();
         employer = employer_;
         token = token_;
@@ -328,13 +332,13 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     }
 
     /// @notice Step 2: publishes the opened answer. Anyone can send it, but it must carry Zama's signatures. A yes starts
-    /// the pay period.
+    /// the pay period, so this must happen at least 3 days before payday.
     /// @param isFunded The opened yes or no answer.
     /// @param proof Zama's signatures, which prove that the answer belongs to the latest check.
     function publishBadge(bool isFunded, bytes calldata proof) external {
         if (!FHE.isInitialized(_funded)) revert NothingToPublish();
-        // Starting after payday would leave the workers no time to do any task.
-        if (block.timestamp >= payday) revert PaydayPassed();
+        // The workers need a fair amount of time to do their tasks.
+        if (block.timestamp + MIN_WORK_TIME > payday) revert TooCloseToPayday();
 
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = ebool.unwrap(_funded);

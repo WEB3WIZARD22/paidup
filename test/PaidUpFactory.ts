@@ -44,6 +44,16 @@ void describe('PaidUpFactory', async function () {
     assert.deepEqual(await paidUp.read.badge(), [NOT_CHECKED, 0n]);
   });
 
+  void it('makes a calling contract the employer, not the person behind it', async function () {
+    const factory = await deploy();
+    const middleman = await viem.deployContract('Middleman');
+    await middleman.write.create([factory.address, ...(await settings())]);
+    const [address] = await factory.read.payPeriodsOf([middleman.address]);
+    const paidUp = await viem.getContractAt('PaidUp', address);
+    assert.ok(isAddressEqual(await paidUp.read.employer(), middleman.address));
+    assert.deepEqual(await factory.read.payPeriodsOf([employer.account.address]), []);
+  });
+
   void it('lists each employer’s own pay periods, oldest first', async function () {
     const factory = await deploy();
     const first = await create(factory);

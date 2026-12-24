@@ -292,6 +292,22 @@ void describe('PaidUp', async function () {
       assert.equal((await offerOf(paidUp, ada)).status, ACCEPTED);
     });
 
+    void it('keeps the total right when an offer changes', async function () {
+      for (const [first, second] of [
+        [200, 250],
+        [900, 200],
+      ] as const) {
+        const paidUp = await deploy();
+        await offer(paidUp, ada, first);
+        await offer(paidUp, ada, second);
+        await accept(paidUp, ada);
+        await lockUnits(paidUp, usd(second) - 1n);
+        assert.equal(await checkAndPublish(paidUp), NOT_ENOUGH_MONEY);
+        await lockUnits(paidUp, 1n);
+        assert.equal(await checkAndPublish(paidUp), FULLY_FUNDED);
+      }
+    });
+
     void it('removes any worker, and takes their pay out of the total', async function () {
       for (const [removed, dollarsLeft] of [
         [ada, 800],
@@ -719,21 +735,39 @@ void describe('PaidUp', async function () {
       await assert.rejects(submit(paidUp, 0), /NotStarted/);
     });
 
-    void it('refuses a payday in the past or too far away, or a start after payday', async function () {
+    void it('refuses a payday that is under 3 days or over a year away', async function () {
       const token = await viem.deployContract('TestDollar');
       const now = await time.latest();
-      for (const payday of [now, now + 366 * DAY]) {
+      for (const payday of [now, now + DAY, now + 3 * DAY, now + 366 * DAY]) {
         const args = [token.address, BigInt(payday), BigInt(MONTH)] as const;
         await assert.rejects(factory.write.createPayPeriod(args), /InvalidPayday/);
       }
+      for (const wait of [3 * DAY, 365 * DAY]) {
+        const at = (await time.latest()) + 1;
+        await time.setNextBlockTimestamp(at);
+        await factory.write.createPayPeriod([token.address, BigInt(at + wait), BigInt(MONTH)]);
+      }
+    });
 
+    void it('starts only if the workers have at least 3 days until payday', async function () {
       const paidUp = await acceptedExampleTeam();
       await lock(paidUp, 1000);
       await paidUp.write.checkFunding();
       const { answer, proof } = await openAnswer(paidUp);
-      await time.setNextBlockTimestamp(await paidUp.read.payday());
-      await assert.rejects(paidUp.write.publishBadge([answer, proof]), /PaydayPassed/);
+      const payday = await paidUp.read.payday();
+      const lastMoment = payday - BigInt(3 * DAY);
+      const inTime = await networkHelpers.takeSnapshot();
+      await time.setNextBlockTimestamp(lastMoment);
+      await paidUp.write.publishBadge([answer, proof]);
+      assert.equal(await paidUp.read.started(), true);
+      await inTime.restore();
 
+      for (const late of [lastMoment + 1n, payday - 1n, payday]) {
+        await time.setNextBlockTimestamp(late);
+        await assert.rejects(paidUp.write.publishBadge([answer, proof]), /TooCloseToPayday/);
+      }
+      assert.equal(await badgeStatus(paidUp), NOT_CHECKED);
+      // The employer can still take the money back, and begin again with a later payday.
       await paidUp.write.unlockFunds();
       assert.equal(await balance(paidUp, employer.account.address), usd(10_000));
     });
