@@ -7,6 +7,8 @@
 PaidUp lets a Web3 project lock its workers' pay before the work starts. Anyone can check that the pay is fully funded,
 but only the employer and the worker can see what that worker earns.
 
+Try it at [paidup-steel.vercel.app](https://paidup-steel.vercel.app) with free test tokens.
+
 It is our entry for the Zama track of the
 [BNB Privacy Hackathon](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon).
 
@@ -46,18 +48,20 @@ flowchart LR
     C --> D{Fully funded?}
     D -- No --> C
     D -- Yes --> E[Work and review]
-    E --> F[Payday: workers collect]
+    E --> F[Workers collect approved pay]
     F --> G[Leftovers return to employer]
 ```
 
-1. The employer creates a pay period with a payday and a time to collect.
+1. The employer creates a pay period with a payday, which is the last day to send proof, and a time to collect.
 2. Each worker decrypts their own offer, checks the tasks and accepts or declines.
 3. The employer locks confidential test dollars. The contract counts the amount that arrived, not the amount promised.
 4. Anyone can call `checkFunding`. The contract compares the locked amount with the total pay while both stay encrypted.
 5. Once the result is published as fully funded, the employer can no longer withdraw, change an offer or remove a worker.
+   This must happen at least 3 days before payday, so there is time to work.
 6. Workers submit proof for each task, and the employer approves it or objects. If they cannot agree, the pay for that
    task is split in half.
-7. From payday, workers collect what they earned. When everyone is done, the employer closes the period.
+7. Workers collect the pay for a task as soon as it is settled, so a small job can be paid the same day. When every task
+   is settled and collected, the employer closes the period and gets the leftovers back.
 
 ### Review deadlines
 
@@ -67,8 +71,8 @@ flowchart LR
 | Employer objects     | Worker: 2 days to fix or disagree | The task is not paid               |
 | Payday passes        | Worker: 1 week to 1 year          | The employer can take the pay back |
 
-If the worker disagrees with an objection, the contract splits that task's pay in half right away. This is final, and no
-person decides it.
+A worker can send new proof for a task at most twice. If they disagree with an objection, the contract splits that
+task's pay in half right away. This is final, and no person decides it.
 
 The employer picks the collection time, and workers see it before they accept. A dispute covers one task only, so pay for
 the rest is not affected.
@@ -109,6 +113,7 @@ A pay period can have up to 50 workers, with up to 50 tasks each.
 
 | Page              | For       | What it does                                                          |
 | ----------------- | --------- | --------------------------------------------------------------------- |
+| `/`               | Everyone  | Explains PaidUp and opens any link or contract address                |
 | `/pay/<address>`  | Everyone  | Shows the badge, the progress and the employer's history              |
 | `/employer`       | Employers | Creates pay periods, adds workers, locks pay, reviews work and closes |
 | `/work/<address>` | Workers   | Opens their own pay, accepts, sends proof and collects                |
@@ -162,6 +167,8 @@ npm run factory:testnet  # deploy the factory and save its address for the websi
 npm run full:testnet     # play a whole pay period with free test dollars
 ```
 
+The testnet run pauses until payday, a little over 3 days later. Run the same command again to finish it.
+
 ## Deployments
 
 | Contract                                         | Network     | Address                                                                                                                        |
@@ -180,7 +187,7 @@ contracts/
 ├── PaidUpFactory.sol     Creates pay periods and knows which are real
 ├── PaidUpBadge.sol       The badge prototype
 ├── FHECounter.sol        Example from the Zama template
-└── mocks/TestDollar.sol  Confidential token for local tests
+└── mocks/                Contracts for local tests
 test/                     Tests for each contract
 scripts/                  Factory deployment and full runs
 web/                      The website and its tests
@@ -210,8 +217,8 @@ Known limitations:
 - [x] Full contract: offers, locking, tasks, disputes and collection
 - [x] Full pay period on BNB testnet with cUSDCMock
 - [x] Website for employers, workers and the public
-- [ ] Full pay period on BNB testnet with the final dispute rule
-- [ ] Website online
+- [ ] Full pay period on BNB testnet with the final rules
+- [x] Website online
 - [ ] Demo video
 
 After the hackathon, we would like to hide the approval percentages, show workers' history, support several months at once
