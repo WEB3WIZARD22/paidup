@@ -4,7 +4,13 @@ import { createFhevmDecryptClient, createFhevmEncryptClient, setFhevmRuntimeConf
 import { type Address, type Hex, type TypedDataDefinition, createPublicClient, http } from 'viem';
 import { bscTestnet, sepolia } from 'viem/chains';
 
-import { getEncryptionFiles } from './encryption-files.ts';
+// The kit has no official way to load its program early. This is the same file that it loads by itself later.
+import {
+  DEFAULT_TFHE_VERSION,
+  loadTfheLib,
+  loadTfheWasmBase64,
+} from '../node_modules/@fhevm/sdk/_esm/wasm/tfhe/loadTfheLib.js';
+import { getEncryptionFiles, persistently } from './encryption-files.ts';
 import type { FromWorker, Job, ToWorker } from './encryption.ts';
 import { inGroups } from './groups.ts';
 import { PERMISSION_LASTS, WRONG_CLOCK, permissionTime } from './permission-time.ts';
@@ -21,11 +27,18 @@ const publicClient = createPublicClient({
   transport: http('https://bsc-testnet-dataseed.bnbchain.org'),
 });
 
+/** Over 1 MB. The kit only asks for it after the other files, and after one failure it never tries again. */
+const loadProgram = () =>
+  persistently(() => Promise.all([loadTfheLib(DEFAULT_TFHE_VERSION), loadTfheWasmBase64(DEFAULT_TFHE_VERSION)]));
+
 async function startHiding() {
-  const fheEncryptionKey = await getEncryptionFiles(zamaBscTestnet.fhevm.relayerUrl, bscTestnet.id, (percent) => {
-    // The kit still has to start after the last byte, so 100 waits for that.
-    answer({ downloaded: Math.min(percent, 99) });
-  });
+  const [fheEncryptionKey] = await Promise.all([
+    getEncryptionFiles(zamaBscTestnet.fhevm.relayerUrl, bscTestnet.id, (percent) => {
+      // The kit still has to start after the last byte, so 100 waits for that.
+      answer({ downloaded: Math.min(percent, 99) });
+    }),
+    loadProgram(),
+  ]);
   const client = createFhevmEncryptClient({
     publicClient,
     chain: zamaBscTestnet,
@@ -46,8 +59,8 @@ async function startHiding() {
 let hiding: ReturnType<typeof startHiding> | undefined;
 function getReadyToHide() {
   hiding ??= startHiding().catch((error: unknown) => {
-    // The next try starts again.
-    hiding = undefined;
+    // The kit remembers a failed start, so the next try needs a new worker.
+    answer({ broken: true });
     throw error;
   });
   return hiding;

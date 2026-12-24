@@ -34,7 +34,7 @@ async function ask<T>(url: string, options: RequestInit, read: (response: Respon
 }
 
 /** Does this again after a problem, until it fails too often without any progress in between. */
-async function persistently<T>(work: () => Promise<T>, progress = () => 0) {
+export async function persistently<T>(work: () => Promise<T>, progress = () => 0) {
   for (let failures = 0, before = progress(); ;) {
     try {
       return await work();

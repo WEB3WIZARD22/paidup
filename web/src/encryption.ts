@@ -22,6 +22,7 @@ export type ToWorker =
   { prepare: true } | { id: number; job: Job } | { id: number; signature: Hex } | { id: number; refused: true };
 export type FromWorker =
   | { downloaded: number }
+  | { broken: true }
   | { id: number; sign: TypedDataDefinition }
   | { id: number; result: Jobs[Kind]['result'] }
   | { id: number; problem: string };
@@ -41,15 +42,15 @@ function fail(id: number, reason: string) {
   waiting.delete(id);
 }
 
-function askWallet(id: number, data: TypedDataDefinition) {
+function askWallet(worker: Worker, id: number, data: TypedDataDefinition) {
   const job = waiting.get(id);
   if (!job?.sign) return;
   job.sign(data).then(
     (signature) => {
-      background?.postMessage({ id, signature } satisfies ToWorker);
+      worker.postMessage({ id, signature } satisfies ToWorker);
     },
     (error: unknown) => {
-      background?.postMessage({ id, refused: true } satisfies ToWorker);
+      worker.postMessage({ id, refused: true } satisfies ToWorker);
       waiting.delete(id);
       job.reject(error);
     },
@@ -63,23 +64,31 @@ export function prepareEncryption() {
 
 function startBackground() {
   if (background) return background;
-  background = new Worker(new URL('./encryption.worker.ts', import.meta.url), { type: 'module' });
-  background.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
+  const worker = new Worker(new URL('./encryption.worker.ts', import.meta.url), { type: 'module' });
+  /** This one still finishes what it is doing, but the next job gets a new one. */
+  const replace = () => {
+    if (background === worker) background = undefined;
+    downloaded = 0;
+  };
+  worker.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
     if ('downloaded' in data) {
       downloaded = data.downloaded;
       onDownload?.(downloaded);
+    } else if ('broken' in data) {
+      replace();
     } else if ('sign' in data) {
-      askWallet(data.id, data.sign);
+      askWallet(worker, data.id, data.sign);
     } else if ('result' in data) {
       waiting.get(data.id)?.resolve(data.result as never);
       waiting.delete(data.id);
     } else fail(data.id, data.problem);
   });
-  background.addEventListener('error', ({ message }) => {
-    background = undefined;
+  worker.addEventListener('error', ({ message }) => {
+    replace();
     for (const id of waiting.keys()) fail(id, message);
   });
-  return background;
+  background = worker;
+  return worker;
 }
 
 function start<K extends Kind>(job: { kind: K } & Jobs[K]['ask'], sign?: Sign) {
@@ -93,7 +102,9 @@ function start<K extends Kind>(job: { kind: K } & Jobs[K]['ask'], sign?: Sign) {
 
 /** What to say while the encryption gets ready. Without this, a slow download looks like a broken button. */
 export const gettingReady = (percent: number) =>
-  `Getting the encryption ready, only the first time: ${String(percent)}%. Keep this page open. Your wallet opens by itself after this.`;
+  percent < 99
+    ? `Getting the encryption ready, only the first time: ${String(percent)}%. Keep this page open. Your wallet opens by itself after this.`
+    : 'Almost ready. On slow internet, the last part can take a few more minutes. Keep this page open.';
 
 /**
  * Hides an amount that `user` will send to `contract`. Nobody else can use it, and it works nowhere else.
