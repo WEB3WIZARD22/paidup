@@ -104,8 +104,9 @@ PaidUp uses fully homomorphic encryption (FHE). It works like a locked box that 
 - **Converting tokens shows the amount.** This happens when normal tokens become private, and again when they are converted back. Employers should convert extra money, separately from locking pay.
 - **The approved percentage is visible on the blockchain.** It does not reveal the pay. Hiding it is a later improvement.
 - **Very small teams leak more.** If a project has one worker and converts exactly that person’s pay, the visible conversion reveals the salary.
+- **Lost words cannot be recovered.** We keep no copy of agreements, proof or reasons. If both sides lose the private link and their browser data, the words are gone. The pay is still safe.
 
-Proof links stay in a private database. Only a digital fingerprint goes on the blockchain, so both sides can tell if the proof was changed.
+The words of agreements, proof and reasons are only in private links and in the browsers that opened them. Only a digital fingerprint goes on the blockchain, so both sides can tell if the words were changed.
 
 ## Screens and requirements
 
@@ -137,7 +138,7 @@ The first version needs four screens.
 
 ## Technical design
 
-PaidUp is one smart contract, one website and a small private database.
+PaidUp is one set of smart contracts and one website. There is no server and no database.
 
 | Part | Proposed choice | Job |
 | --- | --- | --- |
@@ -146,7 +147,7 @@ PaidUp is one smart contract, one website and a small private database.
 | Developer tools | [Zama Hardhat template](https://github.com/zama-ai/fhevm-hardhat-template) | Runs on both Windows and Mac |
 | Test money | cUSDCMock, listed on the [hackathon page](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon) | Private test dollars |
 | Website | React with the [Zama SDK](https://docs.zama.org/protocol/sdk) | Encrypts pay and lets workers reveal their own |
-| Database | Small hosted database | Stores task text and proof links |
+| Private links | The part of a link after the #, which browsers never send to a server | Carry the task text, proof links and reasons between the employer and the worker |
 
 ### Main contract actions
 
