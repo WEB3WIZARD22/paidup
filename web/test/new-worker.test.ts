@@ -67,7 +67,9 @@ void describe('a new worker', () => {
     for (const share of ['', '0', '1.5', '-1', 'x']) {
       assert.match(problems({ tasks: [task(share), task('100')] }).tasks ?? '', /task 1 a share/, share);
     }
-    assert.match(problems({ tasks: [task('60'), task('30')] }).tasks ?? '', /exactly 100%/);
+    for (const second of ['30', '39', '41', '50']) {
+      assert.match(problems({ tasks: [task('60'), task(second)] }).tasks ?? '', /exactly 100%/, second);
+    }
     assert.match(sharesNote([task('60'), task('30')]), /10% is left/);
     assert.match(sharesNote([task('60'), task('50')]), /10% too much/);
     assert.match(sharesNote([task('60'), task('40')]), /add up to 100%/);
@@ -103,5 +105,15 @@ void describe('the work agreement', () => {
     assert.deepEqual(findAgreement(fingerprint), { name: 'Ada', tasks: agreement.tasks });
     saveAgreement(fingerprint, { name: 'Ada', text: text.replace('100', '90') });
     assert.equal(findAgreement(fingerprint), undefined);
+  });
+
+  void it('says whether it could be saved', () => {
+    const { text, fingerprint } = write();
+    assert.equal(saveAgreement(fingerprint, { name: 'Ada', text }), true);
+    const setItem = () => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+    Object.defineProperty(globalThis, 'localStorage', { value: { setItem }, configurable: true });
+    assert.equal(saveAgreement(fingerprint, { name: 'Ada', text }), false);
   });
 });
