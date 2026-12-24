@@ -63,6 +63,29 @@ void describe('checking the agreement', () => {
     assert.equal(offeredTasks(text, stranger, offer), undefined);
   });
 
+  void it('refuses words that the page would not show', () => {
+    const all = JSON.parse(text) as { tasks: AgreedTask[] };
+    const inTask = (words: string) => ({ ...all, tasks: [{ ...tasks[0], task: words }, tasks[1]] });
+    const odd = {
+      'a note outside the tasks': { ...all, note: 'The employer can cancel at any time' },
+      'a rule inside a task': { ...all, tasks: [{ ...tasks[0], penalty: 'If it is late, you owe $500' }, tasks[1]] },
+      'an empty box': inTask(''),
+      'an invisible box': inTask('\u200b'),
+      'an invisible message': inTask(`Host 5 AMAs${String.fromCodePoint(0xe0070, 0xe0061, 0xe0079)}`),
+      'words in another order': inTask('Host \u202e05\u202c AMAs'),
+      'words in the random part': { ...all, random: 'The employer can cancel at any time' },
+      'more words in the random part': { ...all, random: `0x${'00'.repeat(17)}` },
+      'another version': { ...all, version: 'You owe $500' },
+      'another order': Object.fromEntries(Object.entries(all).toReversed()),
+    };
+    const check = (words: string) => offeredTasks(words, payPeriod, { ...offer, agreement: fingerprintOf(words) });
+    for (const [name, words] of Object.entries(odd)) assert.equal(check(JSON.stringify(words)), undefined, name);
+    // JSON keeps the last of two parts with the same name, so the page would never show the first.
+    assert.equal(check(text.replace('"task":', '"task":"You owe $500","task":')), undefined);
+    assert.equal(check(`${text}${' '.repeat(9)}`), undefined);
+    assert.deepEqual(check(text), tasks);
+  });
+
   void it('refuses something that is not an agreement, even with the right fingerprint', () => {
     for (const odd of [
       'null',

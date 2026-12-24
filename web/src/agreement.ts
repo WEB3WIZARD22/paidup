@@ -2,16 +2,28 @@
 // Only its fingerprint goes on the blockchain. The words stay in the employer's browser and in the worker's private link.
 import { type Address, type Hex, bytesToHex, isAddress, isAddressEqual, keccak256, stringToBytes } from 'viem';
 
+import { hidesSomething, visibleText } from './visible-text.ts';
+
 export type AgreedTask = { task: string; doneWhen: string; proof: string; share: number };
 export type Agreement = { payPeriod: Address; worker: Address; tasks: AgreedTask[] };
 /** The name is only for the employer. It is not part of the agreement. */
 export type SavedAgreement = { name: string; text: string };
 
+/** The only way to write an agreement. The page shows each of these parts to the worker, and there are no others. */
+const textOf = ({ payPeriod, worker, tasks }: Agreement, random: string) =>
+  JSON.stringify({
+    version: 1,
+    payPeriod,
+    worker,
+    tasks: tasks.map(({ task, doneWhen, proof, share }) => ({ task, doneWhen, proof, share })),
+    random,
+  });
+
 /** Writes the agreement down once. Both sides must use exactly this text, or the fingerprint is different. */
-export function writeAgreement({ payPeriod, worker, tasks }: Agreement) {
+export function writeAgreement(agreement: Agreement) {
   // The random part stops other people from guessing the words and comparing fingerprints.
   const random = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
-  const text = JSON.stringify({ version: 1, payPeriod, worker, tasks, random });
+  const text = textOf(agreement, random);
   return { text, fingerprint: fingerprintOf(text) };
 }
 
@@ -63,17 +75,24 @@ export function textInLink(hash: string): string | undefined {
 function isAgreedTask(task: unknown): task is AgreedTask {
   if (!(task instanceof Object)) return false;
   const { task: words, doneWhen, proof, share } = task as Record<string, unknown>;
-  return [words, doneWhen, proof].every((part) => typeof part === 'string') && typeof share === 'number';
+  const readable = (part: unknown) => typeof part === 'string' && visibleText(part) !== '' && !hidesSomething(part);
+  return [words, doneWhen, proof].every(readable) && typeof share === 'number';
 }
 
-/** Understands an agreement that someone else wrote, or gives `undefined` if it is not one. */
+/**
+ * Understands an agreement that someone else wrote. Gives `undefined` if it is not one, or if it has anything in it that
+ * the page would not show. Otherwise a worker could accept extra rules without ever seeing them.
+ */
 export function readAgreement(text: string): Agreement | undefined {
   try {
-    const { payPeriod, worker, tasks } = JSON.parse(text) as Record<string, unknown>;
+    const { payPeriod, worker, tasks, random } = JSON.parse(text) as Record<string, unknown>;
     if (typeof payPeriod !== 'string' || !isAddress(payPeriod, { strict: false })) return undefined;
     if (typeof worker !== 'string' || !isAddress(worker, { strict: false })) return undefined;
     if (!Array.isArray(tasks) || !tasks.every(isAgreedTask)) return undefined;
-    return { payPeriod, worker, tasks };
+    // Words can be hidden here too, so it must look exactly like our random numbers.
+    if (typeof random !== 'string' || !/^0x[\da-f]{32}$/.test(random)) return undefined;
+    const agreement = { payPeriod, worker, tasks };
+    return textOf(agreement, random) === text ? agreement : undefined;
   } catch {
     return undefined;
   }

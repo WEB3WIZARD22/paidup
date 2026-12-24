@@ -161,6 +161,10 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
 /** The employer sends this link to the worker themselves. It has the words of the agreement, but not the pay. */
 function CopyLink({ name, link }: { name: string; link: string }) {
   const [copied, setCopied] = useState<boolean>();
+  // Some browsers have no clipboard at all. Inside an async function that counts as not copied, instead of doing nothing.
+  const copy = async () => {
+    await navigator.clipboard.writeText(link);
+  };
   return (
     <>
       <button
@@ -168,7 +172,7 @@ function CopyLink({ name, link }: { name: string; link: string }) {
         className="plain"
         aria-label={`Copy the private link for ${name}`}
         onClick={() => {
-          navigator.clipboard.writeText(link).then(
+          copy().then(
             () => {
               setCopied(true);
             },
