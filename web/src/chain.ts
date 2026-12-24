@@ -9,6 +9,7 @@ import {
   encodeFunctionData,
   fallback,
   http,
+  isAddressEqual,
   parseAbi,
   parseEventLogs,
 } from 'viem';
@@ -19,7 +20,7 @@ import { PAIDUP_FACTORY } from './factory.ts';
 import type { Hidden, SignedAnswer } from './encryption.ts';
 import type { Settings } from './new-pay-period.ts';
 import type { PayPeriod } from './pay-period.ts';
-import type { Connection } from './use-wallet.ts';
+import { type Connection, PlainProblem } from './use-wallet.ts';
 
 /** The hackathon's private test dollar. The contract accepts no other. */
 export const PRIVATE_DOLLAR = '0xbD875FBC6048461f703691793049Da082CeF9e78';
@@ -141,6 +142,13 @@ async function send(connection: Connection, to: Address, data: Hex, onSent: () =
   const hash = await walletOf(connection).sendTransaction({ to, data });
   onSent();
   const receipt = await client.waitForTransactionReceipt({ hash, confirmations: 2 });
+  // Wallets can cancel or change something that is still waiting. What arrives then is not what we asked for.
+  // We compare it ourselves, because viem's onReplaced stays silent when it waits for more than one confirmation.
+  if (receipt.transactionHash !== hash) {
+    const arrived = await client.getTransaction({ hash: receipt.transactionHash });
+    const same = arrived.to && isAddressEqual(arrived.to, to) && arrived.input === data;
+    if (!same) throw new PlainProblem('You cancelled or changed this in your wallet, so it was not sent.');
+  }
   if (receipt.status !== 'success') throw new Error('The blockchain refused this.');
   return receipt;
 }
