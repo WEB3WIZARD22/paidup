@@ -147,8 +147,10 @@ export const signWithWallet = (connection: Connection, data: TypedDataDefinition
 async function send(connection: Connection, to: Address, data: Hex, onSent: () => void = () => undefined) {
   // A free trial run first, so a refusal never costs a fee.
   await client.call({ account: connection.account, to, data });
+  // Left alone, some wallets suggest ten times the testnet's price, which can be more than a tester has.
+  const gasPrice = await client.getGasPrice();
   // This refuses to send anything if the wallet is not on BNB testnet.
-  const hash = await walletOf(connection).sendTransaction({ to, data });
+  const hash = await walletOf(connection).sendTransaction({ to, data, gasPrice });
   onSent();
   const receipt = await client.waitForTransactionReceipt({ hash, confirmations: 2 });
   if (receipt.status !== 'success') throw new Error('The blockchain refused this.');
