@@ -27,7 +27,7 @@ import {
   workerStatus,
 } from './pay-period.ts';
 import { useLinkWords, useSavedWords } from './use-link-words.ts';
-import type { Connection } from './use-wallet.ts';
+import { type Connection, PlainProblem } from './use-wallet.ts';
 import { findWords, privateLink } from './words.ts';
 
 /** Where an employer builds the team of one pay period. */
@@ -249,7 +249,11 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
         });
         const { text, fingerprint } = writeAgreement({ payPeriod, worker: worker.wallet, tasks: worker.tasks });
         // Saved before sending, so the words can never be lost once the offer is on the blockchain.
-        saveAgreement(fingerprint, { name: worker.name, text });
+        if (!saveAgreement(fingerprint, { name: worker.name, text })) {
+          throw new PlainProblem(
+            'Your browser has no space left to save this agreement, or does not allow it. Nothing was sent. Try another browser.',
+          );
+        }
         setStatus('The pay is hidden. Your wallet will now ask you to confirm the offer.');
         const shares = worker.tasks.map(({ share }) => share);
         await offerPay(
