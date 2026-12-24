@@ -53,6 +53,17 @@ export function usePayPeriod(address: Address) {
     };
   }, [address, attempt]);
 
+  // A new link in the same tab usually means that something changed on the blockchain too.
+  useEffect(() => {
+    const update = () => {
+      setAttempt((count) => count + 1);
+    };
+    window.addEventListener('hashchange', update);
+    return () => {
+      window.removeEventListener('hashchange', update);
+    };
+  }, []);
+
   /** Reads again now, and keeps showing the last answer until the new one is here. */
   const refresh = () => {
     setAttempt((count) => count + 1);
