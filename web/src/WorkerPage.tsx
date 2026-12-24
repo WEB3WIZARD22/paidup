@@ -46,6 +46,7 @@ export function WorkerPage({ address }: { address: Address }) {
                 worker={worker}
                 texts={texts}
                 tasks={words === undefined ? undefined : offeredTasks(words, address, worker)}
+                unclear={words !== undefined}
                 madeFor={other}
                 connection={connection}
               />
@@ -80,11 +81,13 @@ type OfferProps = Fresh & {
   /** The private words in this page's link. */
   texts: string[];
   tasks: AgreedTask[] | undefined;
+  /** True if these are the right words, so without tasks they hold something that this page cannot show. */
+  unclear: boolean;
   madeFor: Address | undefined;
   connection: Connection;
 };
 
-function YourOffer({ period, stale, refresh, worker, texts, tasks, madeFor, connection }: OfferProps) {
+function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, madeFor, connection }: OfferProps) {
   useSavedWords(texts, period, worker);
   const [opened, setOpened] = useState<{ box: Hex; amount: bigint }>();
   // If the employer changes the offer, the pay sits in a new box, so the old amount no longer counts.
@@ -123,9 +126,7 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, madeFor, conn
               <Agreement tasks={tasks} worker={worker} period={period} connection={connection} refresh={refresh} />
             ) : (
               <p className="warning" role="alert">
-                {madeFor
-                  ? `This link was made for another worker, ${shorten(madeFor)}. Open the private link your employer sent you.`
-                  : 'This link does not have the words of your current offer. Ask your employer for the newest private link, and open the whole link.'}
+                {missingWords(unclear, madeFor)}
               </p>
             )}
           </section>
@@ -162,6 +163,16 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, madeFor, conn
       </div>
     </>
   );
+}
+
+function missingWords(unclear: boolean, madeFor: Address | undefined) {
+  if (unclear) {
+    return 'This agreement has something in it that this page cannot show you, so you cannot accept it. Ask your employer to remove the offer and make a new one on this website.';
+  }
+  if (madeFor) {
+    return `This link was made for another worker, ${shorten(madeFor)}. Open the private link your employer sent you.`;
+  }
+  return 'This link does not have the words of your current offer. Ask your employer for the newest private link, and open the whole link.';
 }
 
 type PaySlipProps = {
