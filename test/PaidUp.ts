@@ -49,6 +49,7 @@ void describe('PaidUp', async function () {
   const { time } = networkHelpers;
   const [employer, ada, tunde, sam, outsider, neutral] = await viem.getWalletClients();
   type Wallet = typeof employer;
+  const factory = await viem.deployContract('PaidUpFactory');
 
   // Undoes everything after each test, including moved clocks. Permission to read a hidden amount expires, so tests that
   // jump months ahead would otherwise break the ones after them.
@@ -65,7 +66,9 @@ void describe('PaidUp', async function () {
     await token.write.mint([employer.account.address, startingUnits]);
     const payday = BigInt((await time.latest()) + timeToPayday);
     const { address } = neutral.account;
-    return viem.deployContract('PaidUp', [token.address, payday, BigInt(collectionTime), address]);
+    await factory.write.createPayPeriod([token.address, payday, BigInt(collectionTime), address]);
+    const payPeriods = await factory.read.payPeriodsOf([employer.account.address]);
+    return viem.getContractAt('PaidUp', payPeriods[payPeriods.length - 1]);
   }
   type PaidUp = Awaited<ReturnType<typeof deploy>>;
   const tokenOf = async (paidUp: PaidUp) => viem.getContractAt('TestDollar', await paidUp.read.token());
@@ -465,14 +468,15 @@ void describe('PaidUp', async function () {
       const payday = BigInt(Math.floor(Date.now() / 1000) + MONTH);
       const testnet = await network.create({ network: 'hardhatMainnet', override: { chainId: 97 } });
       const fake = await testnet.viem.deployContract('TestDollar');
-      await assert.rejects(
-        testnet.viem.deployContract('PaidUp', [fake.address, payday, BigInt(MONTH), neutral.account.address]),
-        /WrongToken/,
-      );
-      await testnet.viem.deployContract('PaidUp', [BNB_TESTNET_CUSDC, payday, BigInt(MONTH), neutral.account.address]);
+      const testnetFactory = await testnet.viem.deployContract('PaidUpFactory');
+      const create = (token: Address) =>
+        testnetFactory.write.createPayPeriod([token, payday, BigInt(MONTH), neutral.account.address]);
+      await assert.rejects(create(fake.address), /WrongToken/);
+      await create(BNB_TESTNET_CUSDC);
 
       const realNetwork = await network.create({ network: 'hardhatMainnet', override: { chainId: 56 } });
       const attempt = realNetwork.viem.deployContract('PaidUp', [
+        employer.account.address,
         BNB_TESTNET_CUSDC,
         payday,
         BigInt(MONTH),
@@ -680,7 +684,7 @@ void describe('PaidUp', async function () {
       const now = await time.latest();
       for (const payday of [now, now + 366 * DAY]) {
         const args = [token.address, BigInt(payday), BigInt(MONTH), neutral.account.address] as const;
-        await assert.rejects(viem.deployContract('PaidUp', args), /InvalidPayday/);
+        await assert.rejects(factory.write.createPayPeriod(args), /InvalidPayday/);
       }
 
       const paidUp = await acceptedExampleTeam();
@@ -852,7 +856,7 @@ void describe('PaidUp', async function () {
         const token = await viem.deployContract('TestDollar');
         const payday = BigInt((await time.latest()) + DAY);
         for (const person of [zeroAddress, employer.account.address]) {
-          const attempt = viem.deployContract('PaidUp', [token.address, payday, BigInt(MONTH), person]);
+          const attempt = factory.write.createPayPeriod([token.address, payday, BigInt(MONTH), person]);
           await assert.rejects(attempt, /InvalidNeutralPerson/);
         }
         const paidUp = await deploy();

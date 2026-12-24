@@ -14,7 +14,7 @@ import {IERC7984Receiver} from "@openzeppelin/confidential-contracts/interfaces/
 /// @dev Amounts use 6 decimals, so $1 is 1_000_000. Texts such as agreements, proof and reasons stay off the
 /// blockchain, and only their fingerprints are stored. Fingerprints are public, so the website must add a random
 /// secret to each text first. Otherwise people could guess the text and test their guess.
-/// One contract is one pay period, such as a week or a month.
+/// One contract is one pay period, such as a week or a month. Only trust the ones that PaidUpFactory made.
 contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     enum Badge {
         NotChecked,
@@ -180,15 +180,22 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         _;
     }
 
-    constructor(IERC7984 token_, uint256 payday_, uint256 collectionTime_, address neutralPerson_) {
+    /// @param employer_ The project's wallet. The factory always passes the wallet that called it.
+    constructor(
+        address employer_,
+        IERC7984 token_,
+        uint256 payday_,
+        uint256 collectionTime_,
+        address neutralPerson_
+    ) {
         // 97 is BNB Smart Chain testnet. 31337 is the pretend blockchain on a developer's computer.
         if (block.chainid != 97 && block.chainid != 31337) revert TestNetworksOnly();
         // On the testnet, a made-up token must not be able to fund a badge.
         if (block.chainid == 97 && address(token_) != BNB_TESTNET_CUSDC) revert WrongToken();
         if (payday_ <= block.timestamp || payday_ > block.timestamp + MAX_TIME) revert InvalidPayday();
         if (collectionTime_ < MIN_COLLECTION_TIME || collectionTime_ > MAX_TIME) revert InvalidCollectionTime();
-        if (neutralPerson_ == address(0) || neutralPerson_ == msg.sender) revert InvalidNeutralPerson();
-        employer = msg.sender;
+        if (neutralPerson_ == address(0) || neutralPerson_ == employer_) revert InvalidNeutralPerson();
+        employer = employer_;
         neutralPerson = neutralPerson_;
         token = token_;
         payday = payday_;
