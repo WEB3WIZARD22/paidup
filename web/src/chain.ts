@@ -156,7 +156,13 @@ async function send(connection: Connection, to: Address, data: Hex, onSent: () =
   // This refuses to send anything if the wallet is not on BNB testnet.
   const hash = await walletOf(connection).sendTransaction({ to, data, gasPrice });
   onSent();
-  const receipt = await client.waitForTransactionReceipt({ hash, confirmations: 2 });
+  const receipt = await client.waitForTransactionReceipt({ hash, confirmations: 2 }).catch((error: unknown) => {
+    // It was sent, so it can still arrive. Nobody should send it a second time by mistake.
+    console.warn('The blockchain did not confirm this in time', error);
+    throw new PlainProblem(
+      'This was sent but has not arrived yet. It can still go through, so look in your wallet before you try again.',
+    );
+  });
   // Wallets can cancel or change something that is still waiting. What arrives then is not what we asked for.
   // We compare it ourselves, because viem's onReplaced stays silent when it waits for more than one confirmation.
   if (receipt.transactionHash !== hash) {
