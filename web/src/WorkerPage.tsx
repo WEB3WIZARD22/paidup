@@ -11,7 +11,7 @@ import { open } from './encryption.ts';
 import { type Fresh, WithPayPeriod, WithWallet } from './gates.tsx';
 import { Intro, TaskChip, useAsking, useSending } from './parts.tsx';
 import { type PayPeriod, type Worker, decider, duration, moment, shorten, verdict } from './pay-period.ts';
-import { useLinkWords } from './use-link-words.ts';
+import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
 import { findWords } from './words.ts';
 import { standing, whyNotAccept } from './your-offer.ts';
@@ -21,9 +21,8 @@ export function WorkerPage({ address }: { address: Address }) {
   useEffect(() => {
     document.title = 'Your pay | PaidUp';
   }, []);
-  const madeFor = useLinkWords()
-    .map(readAgreement)
-    .find((one) => one !== undefined)?.worker;
+  const texts = useLinkWords();
+  const madeFor = texts.map(readAgreement).find((one) => one !== undefined)?.worker;
   return (
     <WithWallet
       title="See your own pay"
@@ -44,6 +43,7 @@ export function WorkerPage({ address }: { address: Address }) {
                 key={connection.account}
                 {...fresh}
                 worker={worker}
+                texts={texts}
                 tasks={words === undefined ? undefined : offeredTasks(words, address, worker)}
                 madeFor={other}
                 connection={connection}
@@ -76,12 +76,15 @@ function NoOffer({ madeFor, account }: { madeFor: Address | undefined; account: 
 
 type OfferProps = Fresh & {
   worker: Worker;
+  /** The private words in this page's link. */
+  texts: string[];
   tasks: AgreedTask[] | undefined;
   madeFor: Address | undefined;
   connection: Connection;
 };
 
-function YourOffer({ period, stale, refresh, worker, tasks, madeFor, connection }: OfferProps) {
+function YourOffer({ period, stale, refresh, worker, texts, tasks, madeFor, connection }: OfferProps) {
+  useSavedWords(texts, period, worker);
   const [opened, setOpened] = useState<{ box: Hex; amount: bigint }>();
   // If the employer changes the offer, the pay sits in a new box, so the old amount no longer counts.
   const pay = opened?.box === worker.payBox ? opened.amount : undefined;
