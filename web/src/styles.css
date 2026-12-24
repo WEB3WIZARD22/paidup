@@ -78,6 +78,14 @@ button {
   font-weight: 600;
   cursor: pointer;
 }
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.main-button {
+  background: var(--green);
+  color: #fff;
+}
 button.plain {
   border: 1.5px solid currentColor;
   background: transparent;
@@ -100,8 +108,13 @@ button.plain {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 0 24px;
   padding-block: 14px;
+}
+.header nav {
+  display: flex;
+  gap: 24px;
 }
 .brand {
   display: inline-flex;
@@ -233,7 +246,7 @@ footer {
   fill: var(--seal-logo);
 }
 
-form {
+.hero form {
   width: 100%;
   max-width: 540px;
 }
@@ -242,12 +255,235 @@ label {
   margin-bottom: 8px;
   font-weight: 600;
 }
+.example {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.dashboard {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  align-items: start;
+  gap: 40px 64px;
+  padding-block: 40px 72px;
+}
+.dashboard h1 {
+  font-size: clamp(44px, 5.4vw, 64px);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: clamp(22px, 3vw, 36px);
+  border-radius: 20px;
+  background: var(--pale);
+}
+.panel input,
+.panel select {
+  width: 100%;
+  border: 1.5px solid #72867f;
+}
+.panel [aria-invalid='true'] {
+  border-color: #a32910;
+}
+.panel .problem {
+  min-height: 0;
+  margin: 0;
+  color: #a32910;
+}
+.field p {
+  margin-top: 6px;
+}
+.team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 40px 48px;
+  padding-block: 28px 72px;
+}
+.team h1 {
+  margin-block: 8px 20px;
+  font-size: clamp(44px, 5.4vw, 64px);
+}
+.team-main > div > a,
+.team aside a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.team-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+.team aside {
+  flex: 1 1 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.funding form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.funding button {
+  width: 100%;
+}
+.funding button + .note {
+  margin-top: 6px;
+}
+.amounts {
+  border-top: 1.5px solid var(--line);
+}
+.amounts div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 8px;
+  border-bottom: 1.5px solid var(--line);
+}
+.amounts dd {
+  font-size: 21px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.panel.funded {
+  background: var(--green);
+  color: #fff;
+}
+.panel.short {
+  background: var(--coral);
+}
+.panel.funded dt,
+.panel.short dt {
+  color: inherit;
+}
+.panel dt {
+  font-weight: 600;
+}
+.panel dd + dt {
+  margin-top: 12px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.plain-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.task {
+  padding-top: 12px;
+  border-top: 1.5px solid var(--line);
+}
+.task legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 10px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.task .fields {
+  clear: both;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+}
+button.link {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.under-tasks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.periods details {
+  flex: 1 0 100%;
+}
+.periods summary {
+  min-height: 44px;
+  line-height: 44px;
+  cursor: pointer;
+}
+.periods ol {
+  padding-left: 22px;
+}
+.periods ol li {
+  display: list-item;
+  border: 0;
+  padding-block: 6px;
+}
+.periods .problem {
+  flex: 1 0 100%;
+  min-height: 0;
+  color: #a32910;
+}
+.periods {
+  border-top: 2px solid var(--ink);
+  list-style: none;
+}
+/* People type these words. A long link or name must not make the page wider than the screen. */
+.periods,
+.panel [role='status'] {
+  overflow-wrap: anywhere;
+}
+.periods li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.periods li > :first-child {
+  flex: 1 1 200px;
+}
+.periods strong,
+.periods .note {
+  display: block;
+}
+.periods a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.badge {
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.badge.funded {
+  background: var(--green);
+  color: #fff;
+}
+.badge.short {
+  background: var(--coral);
+}
+.badge.empty {
+  background: var(--mint);
+}
 .form-row {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
 }
-input {
+input,
+select {
   flex: 1 1 240px;
   min-width: 0;
   min-height: 48px;
@@ -264,13 +500,6 @@ input {
   color: var(--rose);
   font-weight: 600;
 }
-.example {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-weight: 600;
-}
-
 .stale {
   padding-block: 14px;
   font-weight: 600;

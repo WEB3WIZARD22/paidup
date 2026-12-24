@@ -17,6 +17,7 @@ export const PAIDUP_ABI = [
     stateMutability: 'view',
     type: 'function',
   },
+  { inputs: [], name: 'checkFunding', outputs: [], stateMutability: 'nonpayable', type: 'function' },
   {
     inputs: [],
     name: 'closed',
@@ -61,6 +62,20 @@ export const PAIDUP_ABI = [
   },
   {
     inputs: [],
+    name: 'funded',
+    outputs: [{ internalType: 'ebool', name: '', type: 'bytes32' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [],
+    name: 'lockedAmount',
+    outputs: [{ internalType: 'euint64', name: '', type: 'bytes32' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [],
     name: 'neutralPerson',
     outputs: [{ internalType: 'address', name: '', type: 'address' }],
     stateMutability: 'view',
@@ -85,10 +100,40 @@ export const PAIDUP_ABI = [
     type: 'function',
   },
   {
+    inputs: [
+      { internalType: 'address', name: 'worker', type: 'address' },
+      { internalType: 'bytes32', name: 'agreement', type: 'bytes32' },
+      { internalType: 'uint8[]', name: 'shares', type: 'uint8[]' },
+      { internalType: 'externalEuint64', name: 'encryptedPay', type: 'bytes32' },
+      { internalType: 'bytes', name: 'inputProof', type: 'bytes' },
+    ],
+    name: 'offerPay',
+    outputs: [],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
     inputs: [],
     name: 'payday',
     outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
     stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [
+      { internalType: 'bool', name: 'isFunded', type: 'bool' },
+      { internalType: 'bytes', name: 'proof', type: 'bytes' },
+    ],
+    name: 'publishBadge',
+    outputs: [],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
+    inputs: [{ internalType: 'address', name: 'worker', type: 'address' }],
+    name: 'removeWorker',
+    outputs: [],
+    stateMutability: 'nonpayable',
     type: 'function',
   },
   {
@@ -119,6 +164,7 @@ export const PAIDUP_ABI = [
     stateMutability: 'view',
     type: 'function',
   },
+  { inputs: [], name: 'unlockFunds', outputs: [], stateMutability: 'nonpayable', type: 'function' },
   {
     inputs: [],
     name: 'workers',
@@ -130,9 +176,37 @@ export const PAIDUP_ABI = [
 
 export const FACTORY_ABI = [
   {
+    anonymous: false,
+    inputs: [
+      { indexed: true, internalType: 'address', name: 'employer', type: 'address' },
+      { indexed: true, internalType: 'address', name: 'payPeriod', type: 'address' },
+    ],
+    name: 'PayPeriodCreated',
+    type: 'event',
+  },
+  {
+    inputs: [
+      { internalType: 'contract IERC7984', name: 'token', type: 'address' },
+      { internalType: 'uint256', name: 'payday', type: 'uint256' },
+      { internalType: 'uint256', name: 'collectionTime', type: 'uint256' },
+      { internalType: 'address', name: 'neutralPerson', type: 'address' },
+    ],
+    name: 'createPayPeriod',
+    outputs: [{ internalType: 'address', name: 'payPeriod', type: 'address' }],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
     inputs: [{ internalType: 'address', name: 'payPeriod', type: 'address' }],
     name: 'isPayPeriod',
     outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [{ internalType: 'address', name: 'employer', type: 'address' }],
+    name: 'payPeriodsOf',
+    outputs: [{ internalType: 'address[]', name: '', type: 'address[]' }],
     stateMutability: 'view',
     type: 'function',
   },

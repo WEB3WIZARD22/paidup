@@ -3,6 +3,9 @@ import { isAddress } from 'viem';
 
 import { Seal } from './art.tsx';
 
+/** A whole pay period that we ran on BNB testnet, from the first offer until it closed. */
+const EXAMPLE = '0x09dBa47Ef244524D2769e0F91e820750Ec60474a';
+
 export function HomePage({ wrongLink }: { wrongLink: boolean }) {
   const [text, setText] = useState('');
   const [problem, setProblem] = useState(
@@ -44,6 +47,9 @@ export function HomePage({ wrongLink }: { wrongLink: boolean }) {
               {problem}
             </p>
           </form>
+          <a className="example" href={`/pay/${EXAMPLE}`}>
+            See a finished example
+          </a>
         </div>
         <div className="hero-art">
           <Seal look="funded" />

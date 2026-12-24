@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import type { Address, EIP1193Provider, Hex } from 'viem';
+
+import { removeWorker } from '../src/chain.ts';
+import { type Connection, walletProblem } from '../src/use-wallet.ts';
+
+const EMPLOYER: Address = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+const PAY_PERIOD: Address = '0x4f2e00000000000000000000000000000000a91c';
+const WORKER: Address = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
+const OURS: Hex = `0x${'aa'.repeat(32)}`;
+const OTHER: Hex = `0x${'bb'.repeat(32)}`;
+const EMPTY: Hex = `0x${'00'.repeat(32)}`;
+
+type Sent = { to: Address; data: Hex };
+type Question = { id: number; method: string; params: unknown[] };
+
+/** A pretend blockchain that gets one block longer each time the website asks for the newest one. */
+let block: number;
+/** What the website asked the wallet to send. */
+let asked: Sent | undefined;
+/** What the wallet did with it. `replacement` is what went onto the blockchain in its place. */
+let story: { trialFails?: boolean; stuck?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
+
+const LANDS_IN = 3;
+const hex = (number: number): Hex => `0x${number.toString(16)}`;
+
+function transaction(hash: Hex) {
+  const replaced = story.replacement !== undefined;
+  if (!asked || (hash === OTHER && !replaced)) return null;
+  const { to, data } = hash === OTHER && story.replacement ? story.replacement(asked) : asked;
+  const landed = !story.stuck && block >= LANDS_IN && (hash === OTHER || !replaced);
+  const place = landed ? { blockNumber: hex(LANDS_IN), blockHash: EMPTY, transactionIndex: '0x0' } : {};
+  const fee = { gas: '0x5208', gasPrice: '0x5f5e100', type: '0x0', v: '0x1b', r: '0x1', s: '0x1' };
+  const none = { blockNumber: null, blockHash: null, transactionIndex: null };
+  return {
+    hash,
+    from: EMPLOYER.toLowerCase(),
+    to: to.toLowerCase(),
+    input: data,
+    value: '0x0',
+    nonce: '0x7',
+    ...fee,
+    ...none,
+    ...place,
+  };
+}
+
+function receipt(hash: Hex) {
+  const found = transaction(hash);
+  if (!found?.blockNumber) return null;
+  const { from, to, blockNumber, blockHash, transactionIndex } = found;
+  const used = { gasUsed: '0x5208', cumulativeGasUsed: '0x5208', effectiveGasPrice: '0x5f5e100' };
+  const more = { contractAddress: null, logs: [], logsBloom: '0x', type: '0x0', status: story.status ?? '0x1' };
+  return { transactionHash: hash, from, to, blockNumber, blockHash, transactionIndex, ...used, ...more };
+}
+
+function answer({ method, params }: Question): unknown {
+  if (method === 'eth_blockNumber') return hex(++block);
+  if (method === 'eth_call') return '0x';
+  if (method === 'eth_getTransactionByHash') return transaction(params[0] as Hex);
+  if (method === 'eth_getTransactionReceipt') return receipt(params[0] as Hex);
+  if (method === 'eth_getBlockByNumber') {
+    const landed = transaction(story.replacement ? OTHER : OURS);
+    const transactions = landed?.blockNumber && Number(params[0]) === LANDS_IN ? [landed] : [];
+    return { number: params[0], hash: EMPTY, timestamp: '0x1', gasLimit: '0x1', gasUsed: '0x1', transactions };
+  }
+  throw new Error(`The pretend blockchain does not know ${method}.`);
+}
+
+function reply(question: Question) {
+  const { id, method } = question;
+  if (method === 'eth_call' && story.trialFails) {
+    return { jsonrpc: '2.0', id, error: { code: 3, message: 'execution reverted', data: '0x' } };
+  }
+  return { jsonrpc: '2.0', id, result: answer(question) };
+}
+
+const provider = {
+  request: ({ method, params }: { method: string; params?: [Sent] }) => {
+    if (method === 'eth_chainId') return Promise.resolve('0x61');
+    if (method !== 'eth_sendTransaction' || !params) return Promise.reject(new Error(`No ${method} here.`));
+    [asked] = params;
+    return Promise.resolve(OURS);
+  },
+} as unknown as EIP1193Provider;
+const connection: Connection = {
+  app: { id: 'pretend', name: 'Pretend wallet', provider },
+  account: EMPLOYER,
+  onTestnet: true,
+};
+
+const send = () => removeWorker(connection, PAY_PERIOD, WORKER);
+const wordsAfter = (sending: Promise<void>) => sending.then(() => 'It worked.', walletProblem);
+
+void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
+  const { fetch: realFetch, setTimeout: realSetTimeout } = globalThis;
+  beforeEach(() => {
+    block = 0;
+    asked = undefined;
+    story = {};
+    // The website looks for a new block every few seconds. Here they come at once, so nobody has to wait.
+    // It gives up after 3 minutes, and only a stuck transaction gets there.
+    const hurry = (run: () => void, wait = 0) => realSetTimeout(run, wait > 5_000 && !story.stuck ? wait : wait / 100);
+    globalThis.setTimeout = hurry as typeof setTimeout;
+    globalThis.fetch = (_url, options) => {
+      const questions = JSON.parse(options?.body as string) as Question | Question[];
+      return Promise.resolve(Response.json(Array.isArray(questions) ? questions.map(reply) : reply(questions)));
+    };
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    globalThis.setTimeout = realSetTimeout;
+  });
+
+  void it('works, and waits for 2 confirmations', async () => {
+    await send();
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+    assert.ok(block >= LANDS_IN + 1, `it stopped waiting at block ${String(block)}`);
+  });
+
+  void it('says so when it was cancelled in the wallet', async () => {
+    story.replacement = () => ({ to: EMPLOYER, data: '0x' });
+    assert.equal(await wordsAfter(send()), 'You cancelled or changed this in your wallet, so it was not sent.');
+  });
+
+  void it('says so when a different action went in its place', async () => {
+    story.replacement = ({ to }) => ({ to, data: '0x12345678' });
+    assert.equal(await wordsAfter(send()), 'You cancelled or changed this in your wallet, so it was not sent.');
+  });
+
+  void it('says so when it went to a different address', async () => {
+    story.replacement = ({ data }) => ({ to: WORKER, data });
+    assert.equal(await wordsAfter(send()), 'You cancelled or changed this in your wallet, so it was not sent.');
+  });
+
+  void it('still works when it was only sped up', async () => {
+    story.replacement = (ours) => ours;
+    assert.equal(await wordsAfter(send()), 'It worked.');
+  });
+
+  void it('does not say that it failed when it is only slow', async (context) => {
+    const { mock } = context.mock.method(console, 'warn', () => undefined);
+    story.stuck = true;
+    assert.match(await wordsAfter(send()), /has not arrived yet.*can still go through.*before you try again/);
+    assert.ok(asked);
+    assert.match(String(mock.calls[0].arguments[1]), /Timed out/);
+  });
+
+  void it('fails when the blockchain refused it', async () => {
+    story.status = '0x0';
+    await assert.rejects(send(), /The blockchain refused this/);
+  });
+
+  void it('never opens the wallet for something that would fail', async () => {
+    story.trialFails = true;
+    await assert.rejects(send(), /reverted/);
+    assert.equal(asked, undefined);
+  });
+});

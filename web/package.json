@@ -13,6 +13,7 @@
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
+    "@fhevm/sdk": "0.14.9",
     "@fontsource-variable/bodoni-moda": "^5.3.1",
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "react": "^19.3.1",

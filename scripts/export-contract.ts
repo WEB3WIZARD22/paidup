@@ -6,34 +6,43 @@ import { artifacts } from 'hardhat';
 import { format, resolveConfig } from 'prettier';
 
 const FILE = 'web/src/contract.ts';
-const READS = [
+const PAIDUP_USES = [
   'acceptedCount',
   'badge',
+  'checkFunding',
   'closed',
   'collectBy',
   'collectedBasisPoints',
   'collectionTime',
   'earnedBasisPoints',
   'employer',
+  'funded',
+  'lockedAmount',
   'neutralPerson',
   'offerOf',
+  'offerPay',
   'payday',
+  'publishBadge',
+  'removeWorker',
   'started',
   'tasksOf',
+  'unlockFunds',
   'workers',
 ];
 
-async function reads(contract: 'PaidUp' | 'PaidUpFactory', names: string[]) {
+const FACTORY_USES = ['createPayPeriod', 'isPayPeriod', 'payPeriodsOf', 'PayPeriodCreated'];
+
+async function pick(contract: 'PaidUp' | 'PaidUpFactory', names: string[]) {
   const { abi } = await artifacts.readArtifact(contract);
-  const chosen = abi.filter((item) => item.type === 'function' && names.includes(item.name));
-  if (chosen.length !== names.length) throw new Error(`${contract} no longer has everything the website reads.`);
+  const chosen = abi.filter((item) => 'name' in item && names.includes(item.name));
+  if (chosen.length !== names.length) throw new Error(`${contract} no longer has everything the website uses.`);
   return JSON.stringify(chosen);
 }
 
 const source = `// Made by \`npm run export:web\`. Do not edit by hand.
-export const PAIDUP_ABI = ${await reads('PaidUp', READS)} as const;
+export const PAIDUP_ABI = ${await pick('PaidUp', PAIDUP_USES)} as const;
 
-export const FACTORY_ABI = ${await reads('PaidUpFactory', ['isPayPeriod'])} as const;
+export const FACTORY_ABI = ${await pick('PaidUpFactory', FACTORY_USES)} as const;
 `;
 writeFileSync(FILE, await format(source, { ...(await resolveConfig(FILE)), filepath: FILE }));
 console.log(`${FILE} is up to date.`);
