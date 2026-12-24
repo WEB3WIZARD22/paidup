@@ -103,8 +103,7 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     story = {};
     // The website looks for a new block every few seconds. Here they come at once, so nobody has to wait.
     // It gives up after 3 minutes, and only a stuck transaction gets there.
-    const hurry = (run: () => void, wait = 0) =>
-      realSetTimeout(run, wait > 5_000 && !story.stuck ? wait : wait / 100);
+    const hurry = (run: () => void, wait = 0) => realSetTimeout(run, wait > 5_000 && !story.stuck ? wait : wait / 100);
     globalThis.setTimeout = hurry as typeof setTimeout;
     globalThis.fetch = (_url, options) => {
       const questions = JSON.parse(options?.body as string) as Question | Question[];
