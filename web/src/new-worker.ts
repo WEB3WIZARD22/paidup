@@ -4,6 +4,7 @@ import { type Address, getAddress, isAddressEqual } from 'viem';
 import type { AgreedTask } from './agreement.ts';
 import { readDollars } from './dollars.ts';
 import type { PayPeriod } from './pay-period.ts';
+import { visibleText } from './visible-text.ts';
 import { walletAddressProblem } from './wallet-address.ts';
 
 export const MOST_TASKS = 50;
@@ -40,7 +41,7 @@ function walletProblem(wallet: string, { employer, workers }: Period) {
 }
 
 function tasksProblem(tasks: TaskDraft[]) {
-  const unfinished = tasks.findIndex(({ task, doneWhen, proof }) => !task.trim() || !doneWhen.trim() || !proof.trim());
+  const unfinished = tasks.findIndex(({ task, doneWhen, proof }) => ![task, doneWhen, proof].every(visibleText));
   if (unfinished >= 0) return `Fill in every box of task ${String(unfinished + 1)}.`;
   const unclear = tasks.findIndex(({ share }) => readShare(share) === 0);
   if (unclear >= 0) return `Give task ${String(unclear + 1)} a share of at least 1%, as a whole number.`;

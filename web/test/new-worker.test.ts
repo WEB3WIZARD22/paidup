@@ -49,6 +49,9 @@ void describe('a new worker', () => {
 
   void it('refuses a wallet that cannot be a worker', () => {
     assert.match(problems({ wallet: '0x12' }).wallet ?? '', /Enter a wallet/);
+    // The last capital C is small here. One wrong letter could send the pay to somebody else.
+    assert.match(problems({ wallet: ADA.replace('79C8', '79c8') }).wallet ?? '', /typing mistake/);
+    assert.equal(problems({ wallet: ADA.toLowerCase() }).wallet, undefined);
     assert.match(problems({ wallet: EMPLOYER }).wallet ?? '', /your own wallet/);
     assert.match(problems({ wallet: TUNDE }).wallet ?? '', /already on the team/);
     const full = { ...period, workers: Array.from({ length: 50 }, () => ({ address: TUNDE })) };
@@ -57,6 +60,10 @@ void describe('a new worker', () => {
 
   void it('refuses tasks that are unfinished or do not add up to 100%', () => {
     assert.match(problems({ tasks: [task('60'), task('40', ' ')] }).tasks ?? '', /every box of task 2/);
+    const invisible = '\u200B'.repeat(10);
+    for (const box of ['task', 'doneWhen', 'proof']) {
+      assert.match(problems({ tasks: [{ ...task('100'), [box]: invisible }] }).tasks ?? '', /every box of task 1/, box);
+    }
     for (const share of ['', '0', '1.5', '-1', 'x']) {
       assert.match(problems({ tasks: [task(share), task('100')] }).tasks ?? '', /task 1 a share/, share);
     }
