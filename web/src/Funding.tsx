@@ -213,6 +213,10 @@ export function Funding({ period, connection, refresh }: Props) {
           <button type="submit" className="main-button" disabled={asking || !amounts}>
             Lock the money
           </button>
+          <p className="note">
+            Always use this button. Test dollars sent straight to the contract’s address do not count, and nobody can
+            get them back.
+          </p>
           <Extra
             label={`Get ${writeDollars(DOLLARS_AT_ONCE)} test dollars`}
             disabled={asking}
