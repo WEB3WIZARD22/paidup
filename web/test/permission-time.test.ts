@@ -32,10 +32,16 @@ void describe('the time of a permission to open pay', () => {
 
 void describe('the words when the encryption did not work', () => {
   void it('blames the clock only when the time was the problem', () => {
-    for (const reason of ['Error: startTimestamp is set in the future', 'Error: request has expired', 'WrongClock']) {
+    const kit = ['Error: startTimestamp is set in the future', 'Error: request has expired', 'WrongClock'];
+    for (const reason of [...kit, 'reverted with custom error CleartextErrorStartTimestampInFuture']) {
       assert.match(problemWords(reason), /date and time/, reason);
     }
-    for (const reason of ['TypeError: Failed to fetch', 'Error: Zama’s service answered 503.', '']) {
+    for (const reason of [
+      'TypeError: Failed to fetch',
+      'Error: Zama’s service answered 503.',
+      '',
+      'args: startTimestamp: 1',
+    ]) {
       assert.match(problemWords(reason), /Check your internet/, reason);
     }
   });

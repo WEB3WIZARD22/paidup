@@ -19,7 +19,9 @@ export function permissionTime(deviceTime: number, blockTime: number) {
 
 /** Says in simple words why hiding or opening an amount did not work. */
 export function problemWords(reason: string) {
-  if (reason.includes(WRONG_CLOCK) || /startTimestamp|expired/i.test(reason)) {
+  // The kit's words and the service's error names. A longer match, because other errors can mention startTimestamp too.
+  const wrongTime = /startTimestamp is set in the future|request has expired|StartTimestampInFuture|RequestExpired/;
+  if (reason.includes(WRONG_CLOCK) || wrongTime.test(reason)) {
     return 'Your device shows the wrong time. Set the right date and time on it, then try again.';
   }
   return 'Zama’s encryption service did not answer. Check your internet, then try again.';
