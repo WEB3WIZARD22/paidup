@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { type Address, type EIP1193Provider, getAddress, numberToHex } from 'viem';
+import { type Address, type EIP1193Events, type EIP1193Provider, getAddress, numberToHex } from 'viem';
 import { bscTestnet } from 'viem/chains';
 
-export type WalletApp = { id: string; name: string; provider: EIP1193Provider };
+/** Some older wallets cannot tell us when something changes. */
+type Provider = Pick<EIP1193Provider, 'request'> & Partial<EIP1193Events>;
+export type WalletApp = { id: string; name: string; provider: Provider };
 export type Connection = { app: WalletApp; account: Address; onTestnet: boolean };
 
 type Announcement = CustomEvent<{ info: { uuid: string; name: string }; provider: EIP1193Provider }>;
@@ -46,6 +48,16 @@ const olderWallet = (): WalletApp[] =>
 
 const LOOK_AGAIN_EVERY = 2_000;
 
+/** Calls `update` when the person switches accounts or networks, until the returned function is called. */
+export function follow(provider: Provider, update: () => void) {
+  provider.on?.('accountsChanged', update);
+  provider.on?.('chainChanged', update);
+  return () => {
+    provider.removeListener?.('accountsChanged', update);
+    provider.removeListener?.('chainChanged', update);
+  };
+}
+
 /** Finds the wallets in this browser, and follows the one the person connects. It can never see a private key. */
 export function useWallet() {
   const [apps, setApps] = useState<WalletApp[]>([]);
@@ -84,12 +96,7 @@ export function useWallet() {
         .then(setConnection)
         .catch(() => undefined);
     };
-    app.provider.on('accountsChanged', update);
-    app.provider.on('chainChanged', update);
-    return () => {
-      app.provider.removeListener('accountsChanged', update);
-      app.provider.removeListener('chainChanged', update);
-    };
+    return follow(app.provider, update);
   }, [app]);
 
   // A phone wallet can leave its question without an answer, for example if it was locked or the person left the app. So
