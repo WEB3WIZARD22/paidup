@@ -10,6 +10,7 @@ const words = `0x${'1'.repeat(64)}` as const;
 const task = (status: number, known: Partial<Task> = {}): Task => ({
   share: 25,
   status,
+  resent: 0,
   deadline: 0,
   proof: words,
   reason: zeroHash,

@@ -15,6 +15,8 @@ export const TaskStatus = {
 export type Task = {
   share: number;
   status: number;
+  /** How many times the worker sent new proof after it was sent back. */
+  resent: number;
   /** The last moment to review (sent), or to fix or disagree (sent back). */
   deadline: number;
   /** The fingerprints of the proof, and of the reason it was sent back. */
@@ -53,6 +55,30 @@ export type PayPeriod = {
 };
 
 const DAY = 24 * 60 * 60;
+/** The contract's own limits: the time to work before payday, and how often new proof can be sent for one task. */
+const WORK_TIME = 3 * DAY;
+const MOST_RESENDS = 2;
+
+type Clock = Pick<PayPeriod, 'now' | 'payday'>;
+/** The last moment at which the pay can become fully funded. */
+export const startBy = (payday: number) => payday - WORK_TIME;
+export const isTooLate = ({ now, payday }: Clock) => now > startBy(payday);
+function whyTooLate(clock: Clock) {
+  if (!isTooLate(clock)) return undefined;
+  const why = clock.now >= clock.payday ? 'Payday has passed' : 'Payday is less than 3 days away';
+  return `${why}, so this pay period can no longer start.`;
+}
+
+export const canResend = ({ resent }: Pick<Task, 'resent'>) => resent < MOST_RESENDS;
+/** What a worker can still do with a task that was sent back. */
+export function sentBackNote({ resent, deadline }: Pick<Task, 'resent' | 'deadline'>) {
+  const until = moment(deadline);
+  if (!canResend({ resent })) {
+    return `You already sent new proof ${String(MOST_RESENDS)} times, which is the most for one task. Disagree before ${until} to earn half of it. After that, this task is not paid.`;
+  }
+  const left = MOST_RESENDS - resent;
+  return `Send new proof or disagree before ${until}. After that, this task is not paid. You can send new proof ${left === 1 ? '1 more time' : `${String(left)} more times`}.`;
+}
 const inUtc = (options: Intl.DateTimeFormatOptions) => {
   const formatter = new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' });
   return (seconds: number) => formatter.format(seconds * 1000);
@@ -91,16 +117,19 @@ export function verdict(period: PayPeriod): Verdict {
     return { look: 'funded', title: 'Fully funded', meaning, checked };
   }
   if (badge === Badge.NotEnoughMoney) {
-    const meaning = paydayPassed
-      ? 'The locked money did not cover this team’s pay. Payday has passed, so this pay period can no longer start.'
+    const tooLate = whyTooLate(period);
+    const meaning = tooLate
+      ? `The locked money did not cover this team’s pay. ${tooLate}`
       : 'The locked money does not cover this team’s pay. Work should wait until it does.';
     return { look: 'short', title: 'Not enough money', meaning, checked };
   }
   return { look: 'empty', title: 'Not checked yet', meaning: whyNotChecked(period), checked: 'No answer so far' };
 }
 
-function whyNotChecked({ acceptedCount, checkedAt, now, payday, workers }: PayPeriod) {
-  if (now >= payday) return 'Payday has passed, so this pay period can no longer start.';
+function whyNotChecked(period: PayPeriod) {
+  const { acceptedCount, checkedAt, workers } = period;
+  const tooLate = whyTooLate(period);
+  if (tooLate) return tooLate;
   if (workers.length === 0) return 'The employer has not added any workers yet.';
   if (acceptedCount < workers.length) return 'The pay can be checked once every worker has accepted their offer.';
   if (checkedAt > 0) return 'The pay has been compared with the locked money, but the answer is not published yet.';

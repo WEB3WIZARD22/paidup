@@ -19,7 +19,7 @@ import { readDollars, writeDollars } from './dollars.ts';
 import { type Box, hide, open, openAnswer } from './encryption.ts';
 import { type Money, type Opened, inside, lockProblem, money, totalPay, whyNotCheck } from './money.ts';
 import { Field, useAsking } from './parts.tsx';
-import { Badge, type PayPeriod } from './pay-period.ts';
+import { Badge, type PayPeriod, isTooLate } from './pay-period.ts';
 import { notCollected, whyNotClose } from './payday.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
 
@@ -180,7 +180,7 @@ export function Funding({ period, connection, refresh }: Props) {
     });
   };
 
-  const beforePayday = period.now < period.payday;
+  const canStart = !period.started && !isTooLate(period);
   const cannotClose = whyNotClose(period);
   const late = notCollected(period).length;
   const notYet = whyNotCheck(period);
@@ -202,7 +202,7 @@ export function Funding({ period, connection, refresh }: Props) {
           </p>
         </>
       )}
-      {showing && !period.started && beforePayday && (
+      {showing && canStart && (
         <form onSubmit={lock} noValidate>
           <Field
             id="lock-amount"
@@ -235,7 +235,7 @@ export function Funding({ period, connection, refresh }: Props) {
           />
         </form>
       )}
-      {!period.started && beforePayday && period.badge === Badge.NotChecked && (
+      {canStart && period.badge === Badge.NotChecked && (
         <div>
           <button type="button" className="main-button" disabled={asking || notYet !== undefined} onClick={check}>
             Check the pay
@@ -245,6 +245,9 @@ export function Funding({ period, connection, refresh }: Props) {
               'If enough is locked, the work starts. After that you cannot change the team or take the money back.'}
           </p>
         </div>
+      )}
+      {!period.started && !canStart && (
+        <p>This pay period can no longer start. Create a new one with a later payday.</p>
       )}
       {!period.started && period.lockedBox !== zeroHash && (
         <Extra

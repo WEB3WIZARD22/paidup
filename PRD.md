@@ -79,7 +79,7 @@ If Ada hosts 4 of the 5 AMAs and finishes everything else, she earns 92%. On $20
 1. The worker adds proof during the month, and the employer reviews it every week.
 2. The employer has 3 days after proof is submitted to approve or object. No reply counts as approval.
 3. An objection must name the task and the standard it missed.
-4. The worker has 2 days to fix the task or reply.
+4. The worker has 2 days to fix the task or reply. They can send new proof at most 2 times for each task, so nobody can keep the pay period open forever.
 5. If they still disagree, the worker presses “I disagree”. The worker then earns half of that task’s pay right away, and the other half returns to the employer. This is final. No person decides, not even PaidUp.
 6. Undisputed pay is not held back. Pay for rejected work returns to the employer.
 
@@ -122,6 +122,7 @@ The first version needs four screens.
 
 - The badge shows Fully funded only after every listed worker has accepted their pay.
 - Any change to the pay list or locked money clears the badge until it is checked again.
+- The pay must be fully funded at least 3 days before payday, so workers have time to do the work.
 - The employer cannot withdraw locked pay while the period is open.
 - Each worker can collect only once per period.
 - Leftover money returns to the employer only after every task is settled.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { type Draft, checkDraft, paydayMoment } from '../src/new-pay-period.ts';
+import { type Draft, checkDraft, firstPayday, paydayMoment } from '../src/new-pay-period.ts';
 import { walletProblem } from '../src/use-wallet.ts';
 
 const NOW = Date.UTC(2027, 0, 1, 23, 30) / 1000;
@@ -19,8 +19,14 @@ void describe('a new pay period', () => {
   void it('refuses a payday that is missing, too early or too far away', () => {
     assert.equal(paydayMoment(''), undefined);
     assert.match(problems({ payday: '' }).payday ?? '', /Choose a date/);
-    assert.match(problems({ payday: '2027-01-01' }).payday ?? '', /after today/);
-    assert.equal(problems({ payday: '2027-01-02' }).payday, undefined);
+    // It is 1 January, 23:30. Noon on 5 January is less than 4 days away.
+    for (const early of ['2026-12-31', '2027-01-01', '2027-01-04', '2027-01-05']) {
+      assert.match(problems({ payday: early }).payday ?? '', /Choose 6 Jan 2027 or later/, early);
+    }
+    assert.equal(problems({ payday: '2027-01-06' }).payday, undefined);
+    const noon = Date.UTC(2027, 0, 1, 12) / 1000;
+    assert.equal(firstPayday(noon), '2027-01-05');
+    assert.equal(firstPayday(noon + 1), '2027-01-06');
     assert.equal(problems({ payday: '2028-01-01' }).payday, undefined);
     assert.match(problems({ payday: '2028-01-02' }).payday ?? '', /within one year/);
   });

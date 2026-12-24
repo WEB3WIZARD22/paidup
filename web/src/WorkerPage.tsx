@@ -337,6 +337,8 @@ function Rules({ period }: { period: PayPeriod }) {
       <dd>{duration(period.collectionTime)}</dd>
       <dt>If the employer does not reply to your proof in 3 days</dt>
       <dd>That task is approved</dd>
+      <dt>If the employer sends your proof back</dt>
+      <dd>You have 2 days to send new proof, at most 2 times for each task</dd>
       <dt>If you and the employer cannot agree about a task</dt>
       <dd>You get half of its pay</dd>
     </dl>

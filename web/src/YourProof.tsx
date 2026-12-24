@@ -3,7 +3,7 @@ import type { Address } from 'viem';
 
 import { disputeTask, submitProof } from './chain.ts';
 import { CopyLink, Field, ProofLinks, useSending } from './parts.tsx';
-import { type PayPeriod, TaskStatus, type Worker, moment } from './pay-period.ts';
+import { type PayPeriod, TaskStatus, type Worker, canResend, moment, sentBackNote } from './pay-period.ts';
 import { checkProof, findNote, writeNote } from './task-notes.ts';
 import { PlainProblem, type Connection } from './use-wallet.ts';
 import { findWords, keepWords, privateLink } from './words.ts';
@@ -43,10 +43,10 @@ export function YourProof({ period, worker, index, connection, refresh }: Props)
             <strong>Why it was sent back: </strong>
             {findNote(reason, 'reason', place) ?? 'Ask your employer for the newest private link to read the reason.'}
           </p>
-          <p>Send new proof or disagree before {moment(deadline)}. After that, this task is not paid.</p>
+          <p>{sentBackNote(worker.tasks[index])}</p>
         </>
       )}
-      {(status === TaskStatus.Open || status === TaskStatus.Objected) && (
+      {(status === TaskStatus.Open || (status === TaskStatus.Objected && canResend(worker.tasks[index]))) && (
         // New proof after an objection starts with an empty form.
         <ProofForm key={status} place={place} connection={connection} refresh={refresh} />
       )}

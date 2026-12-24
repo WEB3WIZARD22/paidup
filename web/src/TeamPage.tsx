@@ -21,8 +21,10 @@ import {
   TaskStatus,
   type Worker,
   duration,
+  isTooLate,
   moment,
   shorten,
+  startBy,
   verdict,
   workerStatus,
 } from './pay-period.ts';
@@ -55,7 +57,7 @@ export function TeamPage({ address, connection }: { address: Address; connection
 
 function Team({ period, stale, connection, refresh }: Fresh & { connection: Connection }) {
   const { look, title, meaning } = verdict(period);
-  const canChange = !period.started && period.now < period.payday;
+  const canChange = !period.started && !isTooLate(period);
   return (
     <div className="wrap team">
       <div className="team-main">
@@ -93,6 +95,12 @@ function Team({ period, stale, connection, refresh }: Fresh & { connection: Conn
           <dl>
             <dt>Payday</dt>
             <dd>{moment(period.payday)}</dd>
+            {canChange && (
+              <>
+                <dt>Must be fully funded before</dt>
+                <dd>{moment(startBy(period.payday))}</dd>
+              </>
+            )}
             <dt>Time to collect</dt>
             <dd>{duration(period.collectionTime)}</dd>
             <dt>If you and a worker disagree</dt>

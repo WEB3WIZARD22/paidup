@@ -1,6 +1,7 @@
 // Runs one whole pay period with test dollars: hidden pay, the public badge, proof, a dispute, collecting and closing.
 // Rehearse on this computer with `npm run full:local`, then run it for real with `npm run full:testnet`.
-// If a run stops halfway, run it again: it looks at the contract and carries on from there.
+// If a run stops halfway, run it again: it looks at the contract and carries on from there. On the testnet it always
+// pauses until payday, which is a little over 3 days later.
 //
 // One person plays every role. The three workers get throwaway wallets, made from a signature by the employer's wallet. Their keys are never printed or saved, because the same signature makes the same wallets again.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -47,9 +48,13 @@ const DOLLAR_ABI = parseAbi([
 ]);
 
 const MINUTE = 60n;
-const TIME_TO_PAYDAY = 20n * MINUTE;
-const TIME_NEEDED_TO_START = 8n * MINUTE;
-const TIME_TO_COLLECT = 7n * 24n * 60n * MINUTE;
+const DAY = 24n * 60n * MINUTE;
+// The contract wants at least 3 days between Fully funded and payday, so a testnet run needs two sittings.
+const TIME_TO_WORK = 3n * DAY;
+const TIME_TO_PAYDAY = TIME_TO_WORK + 60n * MINUTE;
+const TIME_NEEDED_TO_START = TIME_TO_WORK + 8n * MINUTE;
+const LONGEST_WAIT = 30n * MINUTE;
+const TIME_TO_COLLECT = 7n * DAY;
 
 // Gas needed, with some extra to spare: for your own wallet, depending on how far the run is, and for the others.
 const GAS_FOR_YOU = { new: 11_000_000n, offers: 7_500_000n, tasks: 2_500_000n };
@@ -245,7 +250,8 @@ async function open(hidden: Hex, contractAddress: Address, user: Helper | typeof
   const signedPermit = await encryption.signLegacyDecryptionPermit({
     contractAddresses: [contractAddress],
     startTimestamp: Math.floor(Date.now() / 1000) - 300,
-    durationSeconds: 24 * 60 * 60,
+    // A rehearsal jumps days ahead, but the clock of this computer does not, so its permission has to last longer.
+    durationSeconds: Number(isTestnet ? DAY : 30n * DAY),
     signerAddress: account.address,
     signer,
     transportKeyPair,
@@ -383,6 +389,13 @@ for (const { name, plans, wallet } of team) {
 
 console.log('\n8. Waiting for payday');
 if (isTestnet) {
+  if (payday - (await chainTime()) > LONGEST_WAIT) {
+    const passed = results.filter(Boolean).length;
+    console.log(`   Payday is ${new Date(Number(payday) * 1000).toUTCString()}.`);
+    console.log(`   So far ${String(passed)} of ${String(results.length)} checks passed.`);
+    console.log('\nPAUSED: run the same command again after payday, and it carries on from here.');
+    process.exit(passed === results.length ? 0 : 1);
+  }
   for (let now = await chainTime(); now <= payday; now = await chainTime()) {
     console.log(`   About ${String((payday - now) / MINUTE + 1n)} minutes left. Keep this window open.`);
     await sleep(Number(payday - now < MINUTE ? payday - now + 2n : MINUTE) * 1000);

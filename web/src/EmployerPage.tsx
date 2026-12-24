@@ -10,10 +10,11 @@ import {
   type Problems,
   checkDraft,
   dateField,
+  firstPayday,
   paydayMoment,
 } from './new-pay-period.ts';
 import { Field, useAsking } from './parts.tsx';
-import { type PayPeriod, date, duration, moment, shorten, tasksToReview, verdict } from './pay-period.ts';
+import { type PayPeriod, date, duration, moment, shorten, startBy, tasksToReview, verdict } from './pay-period.ts';
 import { whyNotClose } from './payday.ts';
 import type { Connection } from './use-wallet.ts';
 
@@ -161,13 +162,13 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
         id="payday"
         label="Payday"
         problem={problems.payday}
-        note="The last day to send proof of work, and the first day to collect pay."
+        note={`The last day to send proof of work, and the first day to collect pay.${payday === undefined ? '' : ` Everyone must accept, and the pay must be fully funded, before ${moment(startBy(payday))}.`}`}
       >
         <input
           type="date"
           id="payday"
           value={draft.payday}
-          min={dateField(now + DAY)}
+          min={firstPayday(now)}
           max={dateField(now + 364 * DAY)}
           disabled={asking}
           aria-invalid={problems.payday !== undefined}

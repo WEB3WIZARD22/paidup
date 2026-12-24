@@ -96,9 +96,10 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
           offerStatus: offer.status,
           agreement: offer.agreement,
           payBox: offer.pay,
-          tasks: tasks.map(({ share, status, deadline, proof, reason }) => ({
+          tasks: tasks.map(({ share, status, resent, deadline, proof, reason }) => ({
             share,
             status,
+            resent,
             deadline: Number(deadline),
             proof,
             reason,

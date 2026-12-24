@@ -196,6 +196,7 @@ export const PAIDUP_ABI = [
         components: [
           { internalType: 'uint8', name: 'share', type: 'uint8' },
           { internalType: 'enum PaidUp.TaskStatus', name: 'status', type: 'uint8' },
+          { internalType: 'uint8', name: 'resent', type: 'uint8' },
           { internalType: 'uint64', name: 'deadline', type: 'uint64' },
           { internalType: 'bytes32', name: 'proof', type: 'bytes32' },
           { internalType: 'bytes32', name: 'reason', type: 'bytes32' },
