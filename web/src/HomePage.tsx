@@ -3,9 +3,6 @@ import { type SubmitEvent, useEffect, useRef, useState } from 'react';
 import { Seal } from './art.tsx';
 import { pageFor } from './pasted-link.ts';
 
-/** A whole pay period that we ran on BNB testnet, from the first offer until it closed. */
-const EXAMPLE = '0x09dBa47Ef244524D2769e0F91e820750Ec60474a';
-
 export function HomePage({ wrongLink }: { wrongLink: boolean }) {
   return (
     <>
@@ -25,9 +22,6 @@ export function HomePage({ wrongLink }: { wrongLink: boolean }) {
                 Check a project
               </a>
             </div>
-            <a className="example" href={`/pay/${EXAMPLE}`}>
-              See a finished example
-            </a>
           </div>
           <div className="hero-art">
             <Seal look="funded" />
