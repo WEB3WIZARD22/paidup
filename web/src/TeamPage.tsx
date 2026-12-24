@@ -26,19 +26,19 @@ import {
   verdict,
   workerStatus,
 } from './pay-period.ts';
-import { useLinkWords } from './use-link-words.ts';
+import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
 import { findWords, privateLink } from './words.ts';
 
 /** Where an employer builds the team of one pay period. */
 export function TeamPage({ address, connection }: { address: Address; connection: Connection }) {
   // A worker's proof arrives in the link they send.
-  useLinkWords();
+  const texts = useLinkWords();
   return (
     <WithPayPeriod address={address}>
       {(fresh) =>
         isAddressEqual(fresh.period.employer as Address, connection.account) ? (
-          <Team {...fresh} connection={connection} />
+          <Team {...fresh} texts={texts} connection={connection} />
         ) : (
           <Intro
             title="Another wallet’s team"
@@ -52,7 +52,10 @@ export function TeamPage({ address, connection }: { address: Address; connection
   );
 }
 
-function Team({ period, stale, connection, refresh }: Fresh & { connection: Connection }) {
+type TeamProps = Fresh & { texts: string[]; connection: Connection };
+
+function Team({ period, stale, texts, connection, refresh }: TeamProps) {
+  useSavedWords(texts, period);
   const { look, title, meaning } = verdict(period);
   const canChange = !period.started && period.now < period.payday;
   return (
