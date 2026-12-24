@@ -42,6 +42,12 @@ void describe('where a worker stands', () => {
     assert.match(standing(payday, { ...earned, collected: 4500 }).meaning, /nothing more to collect/);
   });
 
+  void it('reads the numbers of the contract the right way around', () => {
+    // The contract counts: none, offered, accepted, declined.
+    const titles = [1, 2, 3].map((offerStatus) => standing(period, { ...accepted, offerStatus }).title);
+    assert.deepEqual(titles, ['You have an offer', 'You accepted', 'You declined']);
+  });
+
   void it('says when everything is over', () => {
     const over = { closed: true, started: true, now: PAYDAY + DAY, payday: PAYDAY };
     assert.match(standing(over, accepted).title, /is over/);

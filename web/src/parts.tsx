@@ -55,6 +55,10 @@ export function CopyLink({ label, name, link, done = 'Link copied' }: CopyLinkPr
   const [copied, setCopied] = useState<{ link: string; worked: boolean }>();
   // Once there is a newer link, the old one no longer counts as copied.
   const worked = copied?.link === link ? copied.worked : undefined;
+  // Some browsers have no clipboard at all. Inside an async function that counts as not copied, instead of doing nothing.
+  const copy = async () => {
+    await navigator.clipboard.writeText(link);
+  };
   return (
     <>
       <button
@@ -62,7 +66,7 @@ export function CopyLink({ label, name, link, done = 'Link copied' }: CopyLinkPr
         className="plain"
         aria-label={name && `${label} for ${name}`}
         onClick={() => {
-          navigator.clipboard.writeText(link).then(
+          copy().then(
             () => {
               setCopied({ link, worked: true });
             },
