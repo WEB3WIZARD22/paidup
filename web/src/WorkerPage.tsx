@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { type Address, type Hex, isAddressEqual } from 'viem';
 
+import { Collect } from './Collect.tsx';
 import { EmployerHistory } from './EmployerHistory.tsx';
 import { YourProof } from './YourProof.tsx';
 import { HiddenAmount, Logo } from './art.tsx';
 import { type AgreedTask, findAgreement, offeredTasks, readAgreement } from './agreement.ts';
-import { acceptOffer, declineOffer, signWithWallet } from './chain.ts';
+import { PRIVATE_DOLLAR, acceptOffer, declineOffer, signWithWallet } from './chain.ts';
 import { writeDollars } from './dollars.ts';
 import { open } from './encryption.ts';
 import { type Fresh, WithPayPeriod, WithWallet } from './gates.tsx';
@@ -85,6 +86,8 @@ function YourOffer({ period, stale, refresh, worker, tasks, madeFor, connection 
   const [opened, setOpened] = useState<{ box: Hex; amount: bigint }>();
   // If the employer changes the offer, the pay sits in a new box, so the old amount no longer counts.
   const pay = opened?.box === worker.payBox ? opened.amount : undefined;
+  /** Hidden again, for example to share the screen. This hides every amount on the page. */
+  const [covered, setCovered] = useState(false);
   const { title, meaning, canAnswer } = standing(period, worker);
   const badge = verdict(period);
   return (
@@ -101,6 +104,8 @@ function YourOffer({ period, stale, refresh, worker, tasks, madeFor, connection 
             worker={worker}
             connection={connection}
             pay={pay}
+            covered={covered}
+            onCover={setCovered}
             onOpened={(amount) => {
               setOpened({ box: worker.payBox, amount });
             }}
@@ -134,6 +139,16 @@ function YourOffer({ period, stale, refresh, worker, tasks, madeFor, connection 
               refresh={refresh}
             />
           )}
+          {period.started && (
+            <Collect
+              period={period}
+              worker={worker}
+              pay={covered ? undefined : pay}
+              covered={covered}
+              connection={connection}
+              refresh={refresh}
+            />
+          )}
           <section className={`panel ${badge.look}`}>
             <h2>{badge.title}</h2>
             <p>{badge.meaning}</p>
@@ -151,24 +166,27 @@ type PaySlipProps = {
   worker: Worker;
   connection: Connection;
   pay: bigint | undefined;
+  covered: boolean;
+  onCover: (covered: boolean) => void;
   onOpened: (amount: bigint) => void;
 };
 
-function PaySlip({ period, worker, connection, pay, onOpened }: PaySlipProps) {
-  const [covered, setCovered] = useState(false);
+function PaySlip({ period, worker, connection, pay, covered, onCover, onOpened }: PaySlipProps) {
   const { asking, problem, ask } = useAsking();
   const contract = period.address as Address;
   const words = pay === undefined || covered ? undefined : `$${writeDollars(pay)}`;
 
   const press = () => {
     if (pay !== undefined) {
-      setCovered(!covered);
+      onCover(!covered);
       return;
     }
     ask(async () => {
       const boxes = [{ box: worker.payBox, contract }];
-      const [amount] = await open(boxes, [contract], connection.account, (data) => signWithWallet(connection, data));
-      setCovered(false);
+      // The same two contracts as for the balance, so the wallet only has to sign once.
+      const contracts = [contract, PRIVATE_DOLLAR] as Address[];
+      const [amount] = await open(boxes, contracts, connection.account, (data) => signWithWallet(connection, data));
+      onCover(false);
       onOpened(amount);
     });
   };

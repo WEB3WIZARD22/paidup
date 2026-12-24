@@ -12,9 +12,17 @@ export type Standing = {
 
 type Period = Pick<PayPeriod, 'closed' | 'now' | 'payday' | 'started'>;
 
-export function standing({ closed, now, payday, started }: Period, { offerStatus }: Pick<Worker, 'offerStatus'>) {
+type Known = Pick<Worker, 'offerStatus' | 'earned' | 'collected' | 'collectBy'>;
+
+export function standing({ closed, now, payday, started }: Period, worker: Known) {
+  const { offerStatus, earned, collected, collectBy } = worker;
   const say = (title: string, meaning: string, canAnswer = false): Standing => ({ title, meaning, canAnswer });
   if (closed) return say('This pay period is over', 'Everything here is finished. You can still look at your pay.');
+  if (started && now >= payday) {
+    if (earned === collected && collectBy > 0)
+      return say('Your work is done', 'There is nothing more to collect here.');
+    return say('Payday is here', 'You can collect the pay for every task that is approved.');
+  }
   if (started) return say('Your pay is locked', 'All the pay for your team is locked, so you can start your tasks.');
   if (now >= payday)
     return say('Too late to start', 'Payday passed before the pay was fully funded. Do not start work.');

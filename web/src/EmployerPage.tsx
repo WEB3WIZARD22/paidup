@@ -14,6 +14,7 @@ import {
 } from './new-pay-period.ts';
 import { Field, useAsking } from './parts.tsx';
 import { type PayPeriod, date, duration, moment, shorten, tasksToReview, verdict } from './pay-period.ts';
+import { whyNotClose } from './payday.ts';
 import type { Connection } from './use-wallet.ts';
 
 const DAY = 24 * 60 * 60;
@@ -106,11 +107,12 @@ function PayPeriods({ list, refresh }: { list: List; refresh: () => Promise<void
 }
 
 function teamNews(period: PayPeriod) {
-  const { acceptedCount, workers } = period;
+  const { acceptedCount, closed, started, workers } = period;
   const waiting = tasksToReview(period);
   if (waiting > 0)
     return waiting === 1 ? '1 task waits for your answer' : `${String(waiting)} tasks wait for your answer`;
   if (workers.length === 0) return 'No workers yet';
+  if (started && !closed && !whyNotClose(period)) return 'Ready to close';
   return `${String(acceptedCount)} of ${String(workers.length)} workers accepted`;
 }
 

@@ -908,3 +908,6 @@ textarea[aria-invalid='true'] {
   gap: 56px;
   min-width: 0;
 }
+.funding .warning {
+  margin-bottom: 14px;
+}

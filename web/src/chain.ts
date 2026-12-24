@@ -249,7 +249,7 @@ export async function removeWorker(connection: Connection, payPeriod: Address, w
   await send(connection, payPeriod, data);
 }
 
-/** The box with an employer's private test dollars. */
+/** The box with the private test dollars in someone's wallet. */
 export const readBalanceBox = (owner: Address) =>
   client.readContract({
     address: PRIVATE_DOLLAR,
@@ -293,6 +293,16 @@ export const readLockedBox = (address: Address, blockNumber: bigint) =>
 
 export async function unlockPay(connection: Connection, payPeriod: Address, onSent: () => void) {
   await send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'unlockFunds' }), onSent);
+}
+
+/** Pays the worker everything they earned and did not collect yet. The amount stays hidden. */
+export async function collectPay(connection: Connection, payPeriod: Address, onSent: () => void) {
+  await send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'collect' }), onSent);
+}
+
+/** Ends the pay period, and sends what is left back to the employer. */
+export async function closePayPeriod(connection: Connection, payPeriod: Address, onSent: () => void) {
+  await send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'close' }), onSent);
 }
 
 /** Compares the hidden numbers, and returns the box with the answer. */

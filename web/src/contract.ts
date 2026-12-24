@@ -39,6 +39,7 @@ export const PAIDUP_ABI = [
     type: 'function',
   },
   { inputs: [], name: 'checkFunding', outputs: [], stateMutability: 'nonpayable', type: 'function' },
+  { inputs: [], name: 'close', outputs: [], stateMutability: 'nonpayable', type: 'function' },
   {
     inputs: [],
     name: 'closed',
@@ -46,6 +47,7 @@ export const PAIDUP_ABI = [
     stateMutability: 'view',
     type: 'function',
   },
+  { inputs: [], name: 'collect', outputs: [], stateMutability: 'nonpayable', type: 'function' },
   {
     inputs: [{ internalType: 'address', name: 'worker', type: 'address' }],
     name: 'collectBy',

@@ -5,6 +5,7 @@ import {
   DOLLARS_AT_ONCE,
   PRIVATE_DOLLAR,
   checkFunding,
+  closePayPeriod,
   getTestDollars,
   lockPay,
   publishBadge,
@@ -19,6 +20,7 @@ import { type Box, hide, open, openAnswer } from './encryption.ts';
 import { type Money, type Opened, inside, lockProblem, money, totalPay, whyNotCheck } from './money.ts';
 import { Field, useAsking } from './parts.tsx';
 import { Badge, type PayPeriod } from './pay-period.ts';
+import { notCollected, whyNotClose } from './payday.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
 
 type Props = { period: PayPeriod; connection: Connection; refresh: () => void };
@@ -168,7 +170,19 @@ export function Funding({ period, connection, refresh }: Props) {
     });
   };
 
+  const close = () => {
+    run(async () => {
+      setStatus('Confirm it in your wallet…');
+      const left = inside(period.lockedBox, opened);
+      await closePayPeriod(connection, contract, sent);
+      const what = left === undefined ? 'What was left' : `$${writeDollars(left)}`;
+      return `The pay period is closed. ${what} is back in your wallet.`;
+    });
+  };
+
   const beforePayday = period.now < period.payday;
+  const cannotClose = whyNotClose(period);
+  const late = notCollected(period).length;
   const notYet = whyNotCheck(period);
   return (
     <section className="panel funding">
@@ -239,6 +253,22 @@ export function Funding({ period, connection, refresh }: Props) {
           onClick={takeBack}
           note="Only possible until the pay is fully funded."
         />
+      )}
+      {period.started && !period.closed && (
+        <div>
+          {!cannotClose && late > 0 && (
+            <p className="warning">
+              {late === 1 ? '1 worker has' : `${String(late)} workers have`} not collected everything they earned. If
+              you close now, they cannot collect it any more.
+            </p>
+          )}
+          <button type="button" className="main-button" disabled={asking || cannotClose !== undefined} onClick={close}>
+            Close the pay period
+          </button>
+          <p className="note">
+            {cannotClose ?? 'The money that nobody earned or collected comes back to your wallet.'}
+          </p>
+        </div>
       )}
       <p role="status">{status}</p>
       <p className="problem" role="alert">
