@@ -6,6 +6,7 @@ import { bscTestnet, sepolia } from 'viem/chains';
 
 import { getEncryptionFiles } from './encryption-files.ts';
 import type { FromWorker, Job, ToWorker } from './encryption.ts';
+import { inGroups } from './groups.ts';
 import { PERMISSION_LASTS, WRONG_CLOCK, permissionTime } from './permission-time.ts';
 
 const TRIES = 4;
@@ -113,7 +114,9 @@ async function run(id: number, job: Job) {
   if (job.kind === 'open') {
     const { transportKeyPair, signedPermit } = await getPermit(id, job.user, job.contracts);
     const pairs = job.boxes.map(({ box, contract }) => ({ encryptedValue: box, contractAddress: contract }));
-    const opened = await patiently(() => opening.decryptValuesFromPairs({ pairs, transportKeyPair, signedPermit }));
+    const opened = await inGroups(pairs, (group) =>
+      patiently(() => opening.decryptValuesFromPairs({ pairs: group, transportKeyPair, signedPermit })),
+    );
     return opened.map(({ value }) => BigInt(value));
   }
   const { clearValues, checkSignaturesArgs } = await patiently(() =>
