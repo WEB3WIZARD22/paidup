@@ -2,6 +2,8 @@
 // The kit checks them against the blockchain before using them, so a wrong copy is refused.
 import type { FetchFheEncryptionKeyBytesReturnType as EncryptionFiles } from '@fhevm/sdk/actions/chain';
 
+import { OUR_COPY } from './our-copy.ts';
+
 const STORE = 'paidup-encryption-files';
 const CRS_CAPACITY = 2048 as EncryptionFiles['crsBytes']['capacity'];
 const TRIES_WITHOUT_PROGRESS = 5;
@@ -96,12 +98,37 @@ async function download(url: string, onProgress: OnProgress) {
   return file;
 }
 
+/** Our own copy of this file, or `undefined` if there is none or anything is wrong with it. */
+async function ourCopy(id: string, onProgress: OnProgress) {
+  if (id !== OUR_COPY.id) return undefined;
+  try {
+    return await ask(OUR_COPY.path, {}, async (response, alive) => {
+      if (!response.body) return undefined;
+      const file = new Uint8Array(OUR_COPY.size);
+      let at = 0;
+      const reader = response.body.getReader();
+      for (let part = await reader.read(); !part.done; part = await reader.read()) {
+        alive();
+        // This throws when more arrives than fits.
+        file.set(part.value, at);
+        at += part.value.length;
+        onProgress(Math.floor((at / file.length) * 100));
+      }
+      const print = new Uint8Array(await crypto.subtle.digest('SHA-256', file));
+      const sha256 = Array.from(print, (byte) => byte.toString(16).padStart(2, '0')).join('');
+      return sha256 === OUR_COPY.sha256 ? file : undefined;
+    });
+  } catch {
+    return undefined;
+  }
+}
+
 async function getFile({ dataId, urls }: FileInfo, onProgress: OnProgress = () => undefined) {
   // Some private windows have no storage. Then the file is downloaded again each time.
   const store = await caches.open(STORE).catch(() => undefined);
   const saved = await store?.match(urls[0]);
   if (saved) return { id: dataId, bytes: new Uint8Array(await saved.arrayBuffer()) };
-  const bytes = await download(urls[0], onProgress);
+  const bytes = (await ourCopy(dataId, onProgress)) ?? (await download(urls[0], onProgress));
   await store?.put(urls[0], new Response(bytes)).catch(() => undefined);
   return { id: dataId, bytes };
 }
