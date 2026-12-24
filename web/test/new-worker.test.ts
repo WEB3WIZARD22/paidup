@@ -50,7 +50,7 @@ void describe('a new worker', () => {
   void it('refuses a wallet that cannot be a worker', () => {
     assert.match(problems({ wallet: '0x12' }).wallet ?? '', /Enter a wallet/);
     assert.match(problems({ wallet: EMPLOYER }).wallet ?? '', /your own wallet/);
-    assert.match(problems({ wallet: NEUTRAL.toLowerCase() }).wallet ?? '', /neutral person/);
+    assert.match(problems({ wallet: NEUTRAL.toLowerCase() }).wallet ?? '', /cannot be a worker/);
     assert.match(problems({ wallet: TUNDE }).wallet ?? '', /already on the team/);
     const full = { ...period, workers: Array.from({ length: 50 }, () => ({ address: TUNDE })) };
     assert.match(checkWorker(good, full).problems.wallet ?? '', /at most 50/);

@@ -32,7 +32,7 @@ function walletProblem(wallet: string, { employer, neutralPerson, workers }: Per
   if (problem) return problem;
   const is = (other: string) => isAddressEqual(wallet as Address, other as Address);
   if (is(employer)) return 'This is your own wallet. Enter the worker’s wallet.';
-  if (is(neutralPerson)) return 'This is the neutral person’s wallet. They cannot also be a worker.';
+  if (is(neutralPerson)) return 'This wallet cannot be a worker in this pay period.';
   if (workers.some(({ address }) => is(address))) {
     return 'This worker is already on the team. To change their offer, remove them first.';
   }

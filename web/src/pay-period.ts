@@ -2,16 +2,32 @@
 
 export const Badge = { NotChecked: 0, NotEnoughMoney: 1, FullyFunded: 2 } as const;
 const ACCEPTED = 2;
-export const TaskStatus = { Open: 0, Submitted: 1, Objected: 2 } as const;
+export const TaskStatus = {
+  Open: 0,
+  Submitted: 1,
+  Objected: 2,
+  Approved: 3,
+  Rejected: 4,
+  Disputed: 5,
+  Split: 6,
+} as const;
+
+/** An address that nobody controls. With it, no person decides disputes: the contract splits the task's pay in half. */
+export const NOBODY = '0x000000000000000000000000000000000000dEaD';
+/** The wallet of the person who decides disputes, which only older pay periods and ones made outside this website have. */
+export const decider = ({ neutralPerson }: Pick<PayPeriod, 'neutralPerson'>) =>
+  neutralPerson.toLowerCase() === NOBODY.toLowerCase() ? undefined : neutralPerson;
 
 export type Task = {
   share: number;
   status: number;
-  /** The last moment for whoever has to act now: the employer to review, or the worker to fix. */
+  /** The last moment to review (sent), to fix or disagree (sent back), or until the split (disputed). */
   deadline: number;
   /** The fingerprints of the proof, and of the reason it was sent back. */
   proof: `0x${string}`;
   reason: `0x${string}`;
+  /** Not all zeros once the worker disagreed, also after the dispute is over. */
+  reply: `0x${string}`;
 };
 export type Worker = {
   address: string;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type Address, type Hex, isAddressEqual } from 'viem';
 
+import { EmployerHistory } from './EmployerHistory.tsx';
 import { YourProof } from './YourProof.tsx';
 import { HiddenAmount, Logo } from './art.tsx';
 import { type AgreedTask, findAgreement, offeredTasks, readAgreement } from './agreement.ts';
@@ -9,7 +10,7 @@ import { writeDollars } from './dollars.ts';
 import { open } from './encryption.ts';
 import { type Fresh, WithPayPeriod, WithWallet } from './gates.tsx';
 import { Intro, TaskChip, useAsking, useSending } from './parts.tsx';
-import { type PayPeriod, type Worker, duration, moment, shorten, verdict } from './pay-period.ts';
+import { type PayPeriod, type Worker, decider, duration, moment, shorten, verdict } from './pay-period.ts';
 import { useLinkWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
 import { findWords } from './words.ts';
@@ -120,6 +121,7 @@ function YourOffer({ period, stale, refresh, worker, tasks, madeFor, connection 
               </p>
             )}
           </section>
+          <EmployerHistory employer={period.employer} />
         </div>
         <aside>
           {canAnswer && (
@@ -264,6 +266,7 @@ type AnswerProps = {
 function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerProps) {
   const { asking, problem, status, send } = useSending(refresh);
   const payPeriod = period.address as Address;
+  const judge = decider(period);
   const notYet = whyNotAccept(seenPay, tasks !== undefined);
 
   const answer = (work: (onSent: () => void) => Promise<void>) => {
@@ -276,6 +279,12 @@ function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerP
     <section className="panel answer">
       <h2>Your answer</h2>
       <p>If you accept, nobody can change your pay or your tasks without asking you again.</p>
+      {judge && (
+        <p className="warning">
+          The employer chose {shorten(judge)} to decide when you disagree. They may know each other, so only accept if
+          you trust that person.
+        </p>
+      )}
       <button
         type="button"
         className="main-button"
@@ -308,6 +317,7 @@ function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerP
 }
 
 function Rules({ period }: { period: PayPeriod }) {
+  const judge = decider(period);
   return (
     <dl className="rules">
       <dt>Payday</dt>
@@ -316,8 +326,8 @@ function Rules({ period }: { period: PayPeriod }) {
       <dd>{duration(period.collectionTime)}</dd>
       <dt>If the employer does not reply to your proof in 3 days</dt>
       <dd>That task is approved</dd>
-      <dt>If you and the employer disagree</dt>
-      <dd>{shorten(period.neutralPerson)} decides about that task only</dd>
+      <dt>If you and the employer cannot agree about a task</dt>
+      <dd>{judge ? `${shorten(judge)} decides about that task` : 'You get half of its pay'}</dd>
     </dl>
   );
 }

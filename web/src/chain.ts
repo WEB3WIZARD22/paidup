@@ -20,8 +20,9 @@ import { FACTORY_ABI, PAIDUP_ABI } from './contract.ts';
 import { PAIDUP_FACTORY } from './factory.ts';
 import type { Hidden, SignedAnswer } from './encryption.ts';
 import type { Settings } from './new-pay-period.ts';
-import type { PayPeriod } from './pay-period.ts';
+import { NOBODY, type PayPeriod } from './pay-period.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
+import { fingerprintOf } from './words.ts';
 
 /** The hackathon's private test dollar. The contract accepts no other. */
 export const PRIVATE_DOLLAR = '0xbD875FBC6048461f703691793049Da082CeF9e78';
@@ -93,12 +94,13 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
           offerStatus: offer.status,
           agreement: offer.agreement,
           payBox: offer.pay,
-          tasks: tasks.map(({ share, status, deadline, proof, reason }) => ({
+          tasks: tasks.map(({ share, status, deadline, proof, reason, reply }) => ({
             share,
             status,
             deadline: Number(deadline),
             proof,
             reason,
+            reply,
           })),
           earned: Number(earned),
           collected: Number(collected),
@@ -155,11 +157,11 @@ async function send(connection: Connection, to: Address, data: Hex, onSent: () =
 
 /** Creates a pay period and returns its address. */
 export async function createPayPeriod(connection: Connection, settings: Settings, onSent: () => void) {
-  const { payday, collectionTime, neutralPerson } = settings;
+  const { payday, collectionTime } = settings;
   const data = encodeFunctionData({
     abi: FACTORY_ABI,
     functionName: 'createPayPeriod',
-    args: [PRIVATE_DOLLAR, BigInt(payday), BigInt(collectionTime), neutralPerson],
+    args: [PRIVATE_DOLLAR, BigInt(payday), BigInt(collectionTime), NOBODY],
   });
   const { logs } = await send(connection, PAIDUP_FACTORY, data, onSent);
   const [created] = parseEventLogs({ abi: FACTORY_ABI, eventName: 'PayPeriodCreated', logs });
@@ -215,6 +217,15 @@ export async function submitProof(
   onSent: () => void,
 ) {
   const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'submitProof', args: [BigInt(task), proof] });
+  await send(connection, payPeriod, data, onSent);
+}
+
+/** The contract wants a fingerprint of a reply. Nobody has to judge it, so it is always the same. */
+const DISAGREE = fingerprintOf('The worker disagrees.');
+
+/** Ends the discussion about a task that was sent back. After 3 days the contract splits its pay in half. */
+export async function disputeTask(connection: Connection, payPeriod: Address, task: number, onSent: () => void) {
+  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'disputeTask', args: [BigInt(task), DISAGREE] });
   await send(connection, payPeriod, data, onSent);
 }
 

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Address } from 'viem';
 
+import { EmployerHistory } from './EmployerHistory.tsx';
 import { HiddenAmount, Seal } from './art.tsx';
 import { explorerLink } from './chain.ts';
 import { PAIDUP_FACTORY } from './factory.ts';
@@ -9,6 +10,7 @@ import {
   type PayPeriod,
   type Worker,
   date,
+  decider,
   duration,
   moment,
   progress,
@@ -68,7 +70,10 @@ export function PublicPage({ address }: { address: Address }) {
       )}
       <Facts period={period} />
       <div className="wrap columns">
-        <Work period={period} />
+        <div className="stack">
+          <Work period={period} />
+          <EmployerHistory employer={period.employer} />
+        </div>
         <Progress period={period} />
       </div>
       <Promises period={period} />
@@ -208,6 +213,7 @@ function Progress({ period }: { period: PayPeriod }) {
 
 function Promises({ period }: { period: PayPeriod }) {
   const [open, setOpen] = useState(false);
+  const judge = decider(period);
   return (
     <section className="promises">
       <div className="wrap promise-columns">
@@ -258,10 +264,16 @@ function Promises({ period }: { period: PayPeriod }) {
                 . Make sure it belongs to the project you know.
               </li>
               <li>
-                <a href={explorerLink(period.neutralPerson)} target="_blank" rel="noreferrer">
-                  See the neutral person’s wallet
-                </a>
-                . They settle disputes and cannot see pay.
+                {judge ? (
+                  <>
+                    <a href={explorerLink(judge)} target="_blank" rel="noreferrer">
+                      See who decides disputes
+                    </a>
+                    . The employer chose this person, who cannot see pay.
+                  </>
+                ) : (
+                  'Nobody decides disputes. The contract splits the pay of that task in half.'
+                )}
               </li>
             </ul>
           )}

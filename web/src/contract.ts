@@ -69,6 +69,16 @@ export const PAIDUP_ABI = [
   },
   { inputs: [], name: 'decline', outputs: [], stateMutability: 'nonpayable', type: 'function' },
   {
+    inputs: [
+      { internalType: 'uint256', name: 'taskId', type: 'uint256' },
+      { internalType: 'bytes32', name: 'reply', type: 'bytes32' },
+    ],
+    name: 'disputeTask',
+    outputs: [],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
     inputs: [{ internalType: 'address', name: 'worker', type: 'address' }],
     name: 'earnedBasisPoints',
     outputs: [{ internalType: 'uint256', name: 'points', type: 'uint256' }],

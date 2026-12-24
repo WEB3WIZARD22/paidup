@@ -883,3 +883,28 @@ textarea[aria-invalid='true'] {
 .periods ol li:has(.review) {
   padding-block: 14px 18px;
 }
+
+/* Disputes and the employer's history. */
+.disagree {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 18px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+}
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.answer .warning {
+  margin: 0;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+  min-width: 0;
+}
