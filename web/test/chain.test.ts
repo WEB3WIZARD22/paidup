@@ -20,7 +20,7 @@ let block: number;
 /** What the website asked the wallet to send. */
 let asked: Sent | undefined;
 /** What the wallet did with it. `replacement` is what went onto the blockchain in its place. */
-let story: { trialFails?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
+let story: { trialFails?: boolean; stuck?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
 
 const LANDS_IN = 3;
 const hex = (number: number): Hex => `0x${number.toString(16)}`;
@@ -29,7 +29,7 @@ function transaction(hash: Hex) {
   const replaced = story.replacement !== undefined;
   if (!asked || (hash === OTHER && !replaced)) return null;
   const { to, data } = hash === OTHER && story.replacement ? story.replacement(asked) : asked;
-  const landed = block >= LANDS_IN && (hash === OTHER || !replaced);
+  const landed = !story.stuck && block >= LANDS_IN && (hash === OTHER || !replaced);
   const place = landed ? { blockNumber: hex(LANDS_IN), blockHash: EMPTY, transactionIndex: '0x0' } : {};
   const fee = { gas: '0x5208', gasPrice: '0x5f5e100', type: '0x0', v: '0x1b', r: '0x1', s: '0x1' };
   const none = { blockNumber: null, blockHash: null, transactionIndex: null };
@@ -62,7 +62,7 @@ function answer({ method, params }: Question): unknown {
   if (method === 'eth_getTransactionReceipt') return receipt(params[0] as Hex);
   if (method === 'eth_getBlockByNumber') {
     const landed = transaction(story.replacement ? OTHER : OURS);
-    const transactions = landed && Number(params[0]) === LANDS_IN ? [landed] : [];
+    const transactions = landed?.blockNumber && Number(params[0]) === LANDS_IN ? [landed] : [];
     return { number: params[0], hash: EMPTY, timestamp: '0x1', gasLimit: '0x1', gasUsed: '0x1', transactions };
   }
   throw new Error(`The pretend blockchain does not know ${method}.`);
@@ -100,7 +100,9 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     asked = undefined;
     story = {};
     // The website looks for a new block every few seconds. Here they come at once, so nobody has to wait.
-    const hurry = (run: () => void, wait = 0) => realSetTimeout(run, wait > 5_000 ? wait : wait / 1_000);
+    // The longest wait, 3 minutes for a slow transaction, becomes short too.
+    const hurry = (run: () => void, wait = 0) =>
+      realSetTimeout(run, wait > 5_000 && wait < 180_000 ? wait : wait / 1_000);
     globalThis.setTimeout = hurry as typeof setTimeout;
     globalThis.fetch = (_url, options) => {
       const questions = JSON.parse(options?.body as string) as Question | Question[];
@@ -136,6 +138,14 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
   void it('still works when it was only sped up', async () => {
     story.replacement = (ours) => ours;
     assert.equal(await wordsAfter(send()), 'It worked.');
+  });
+
+  void it('does not say that it failed when it is only slow', async (context) => {
+    const { mock } = context.mock.method(console, 'warn', () => undefined);
+    story.stuck = true;
+    assert.match(await wordsAfter(send()), /has not arrived yet.*can still go through.*before you try again/);
+    assert.ok(asked);
+    assert.match(String(mock.calls[0].arguments[1]), /Timed out/);
   });
 
   void it('fails when the blockchain refused it', async () => {
