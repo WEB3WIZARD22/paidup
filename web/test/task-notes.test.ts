@@ -45,6 +45,8 @@ void describe('proof links', () => {
   void it('refuses links that could trick or harm the employer', () => {
     const bad = [
       'javascript:alert(1)',
+      // This one has a real host name, so only the check for http and https stops it.
+      'javascript://example.com/%0aalert(1)',
       'data:text/html,hi',
       'file:///C:/a',
       'https://google.com@evil.example/',
@@ -66,5 +68,7 @@ void describe('proof links', () => {
 void it('refuses to send a task back without a real reason', () => {
   assert.match(reasonProblem('   ') ?? '', /what is missing/);
   assert.match(reasonProblem('no') ?? '', /what is missing/);
+  assert.match(reasonProblem('\u200B'.repeat(10)) ?? '', /what is missing/);
+  assert.match(reasonProblem('no' + '\u2060'.repeat(10)) ?? '', /what is missing/);
   assert.equal(reasonProblem('The third AMA lasted only 12 minutes.'), undefined);
 });
