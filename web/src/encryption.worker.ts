@@ -6,8 +6,8 @@ import { bscTestnet, sepolia } from 'viem/chains';
 
 import { getEncryptionFiles } from './encryption-files.ts';
 import type { FromWorker, Job, ToWorker } from './encryption.ts';
+import { PERMISSION_LASTS, WRONG_CLOCK, permissionTime } from './permission-time.ts';
 
-const DAY = 24 * 60 * 60;
 const TRIES = 4;
 
 const answer = (message: FromWorker) => {
@@ -61,16 +61,20 @@ const askPageToSign = (id: number, data: TypedDataDefinition) =>
   });
 
 async function makePermit(id: number, user: Address, contracts: Address[]) {
+  const { timestamp } = await publicClient.getBlock();
+  const time = permissionTime(Math.floor(Date.now() / 1000), Number(timestamp));
+  if (!time) throw new Error(WRONG_CLOCK);
+  const until = Date.now() + time.usableFor * 1000;
   const transportKeyPair = await opening.generateTransportKeyPair();
   const signedPermit = await opening.signLegacyDecryptionPermit({
     contractAddresses: contracts,
-    startTimestamp: Math.floor(Date.now() / 1000) - 300,
-    durationSeconds: DAY,
+    startTimestamp: time.start,
+    durationSeconds: PERMISSION_LASTS,
     signerAddress: user,
     signer: { signTypedData: (data: TypedDataDefinition) => askPageToSign(id, data) },
     transportKeyPair,
   });
-  return { transportKeyPair, signedPermit, until: Date.now() + (DAY - 600) * 1000 };
+  return { transportKeyPair, signedPermit, until };
 }
 
 const permits = new Map<string, Awaited<ReturnType<typeof makePermit>>>();
