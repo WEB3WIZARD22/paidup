@@ -10,6 +10,7 @@ import {
   encodeFunctionData,
   fallback,
   http,
+  isAddressEqual,
   parseAbi,
   parseEventLogs,
   toFunctionSelector,
@@ -151,6 +152,13 @@ async function send(connection: Connection, to: Address, data: Hex, onSent: () =
   const hash = await walletOf(connection).sendTransaction({ to, data });
   onSent();
   const receipt = await client.waitForTransactionReceipt({ hash, confirmations: 2 });
+  // Wallets can cancel or change something that is still waiting. What arrives then is not what we asked for.
+  // We compare it ourselves, because viem's onReplaced stays silent when it waits for more than one confirmation.
+  if (receipt.transactionHash !== hash) {
+    const arrived = await client.getTransaction({ hash: receipt.transactionHash });
+    const same = arrived.to && isAddressEqual(arrived.to, to) && arrived.input === data;
+    if (!same) throw new PlainProblem('You cancelled or changed this in your wallet, so it was not sent.');
+  }
   if (receipt.status !== 'success') throw new Error('The blockchain refused this.');
   return receipt;
 }
