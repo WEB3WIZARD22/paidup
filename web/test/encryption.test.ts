@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, it } from 'node:test';
 
-import { type ToWorker, gettingReady, hide, prepareEncryption } from '../src/encryption.ts';
+import { type ToWorker, gettingReady, hide, prepareEncryption, prepareOpening } from '../src/encryption.ts';
 
 const WALLET = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const RESULT = { box: '0xaa', proof: '0xbb' } as const;
@@ -67,7 +67,7 @@ void it('starts again with a new worker after the encryption could not start', a
 
 void it('asks to refresh when the background worker did not load, and then starts a new one', async () => {
   // An earlier test left a working worker behind, so this first replaces it.
-  prepareEncryption();
+  prepareOpening();
   const press = () => hide(1n, WALLET, WALLET, () => undefined);
   const first = press();
   const worker = current;

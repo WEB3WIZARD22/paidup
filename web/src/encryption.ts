@@ -62,6 +62,11 @@ export function prepareEncryption() {
   startBackground().postMessage({ prepare: true } satisfies ToWorker);
 }
 
+/** Gets ready to open amounts early, because on slow internet the program for it can take a minute to arrive. */
+export function prepareOpening() {
+  startBackground();
+}
+
 function startBackground() {
   if (background) return background;
   const worker = new Worker(new URL('./encryption.worker.ts', import.meta.url), { type: 'module' });

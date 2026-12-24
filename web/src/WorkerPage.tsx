@@ -8,7 +8,7 @@ import { HiddenAmount, Logo } from './art.tsx';
 import { type AgreedTask, findAgreement, offeredTasks, readAgreement } from './agreement.ts';
 import { PRIVATE_DOLLAR, acceptOffer, declineOffer, signWithWallet } from './chain.ts';
 import { writeDollars } from './dollars.ts';
-import { open } from './encryption.ts';
+import { open, prepareOpening } from './encryption.ts';
 import { type Fresh, WithPayPeriod, WithWallet } from './gates.tsx';
 import { Intro, TaskChip, useAsking, useSending } from './parts.tsx';
 import { type PayPeriod, type Worker, duration, moment, shorten, verdict } from './pay-period.ts';
@@ -90,6 +90,7 @@ type OfferProps = Fresh & {
 
 function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, madeFor, connection }: OfferProps) {
   useSavedWords(texts, period, worker);
+  useEffect(prepareOpening, []);
   const [opened, setOpened] = useState<{ box: Hex; amount: bigint }>();
   // If the employer changes the offer, the pay sits in a new box, so the old amount no longer counts.
   const pay = opened?.box === worker.payBox ? opened.amount : undefined;

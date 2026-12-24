@@ -16,7 +16,7 @@ import {
   unlockPay,
 } from './chain.ts';
 import { readDollars, writeDollars } from './dollars.ts';
-import { type Box, gettingReady, hide, open, openAnswer } from './encryption.ts';
+import { type Box, gettingReady, hide, open, openAnswer, prepareOpening } from './encryption.ts';
 import { type Money, type Opened, inside, lockProblem, money, totalPay, whyNotCheck } from './money.ts';
 import { CONFIRM, Field, useAsking } from './parts.tsx';
 import { Badge, type PayPeriod, isTooLate } from './pay-period.ts';
@@ -38,6 +38,7 @@ export function Funding({ period, connection, refresh }: Props) {
   const [status, setStatus] = useState('');
   const { asking, problem, ask } = useAsking();
 
+  useEffect(prepareOpening, []);
   useEffect(() => {
     // Every new reading of the pay period also looks at the balance again.
     readBalanceBox(account).then(setBalanceBox, () => undefined);
@@ -92,7 +93,9 @@ export function Funding({ period, connection, refresh }: Props) {
 
   const showAmounts = () => {
     run(async () => {
-      setStatus('Your wallet will ask you to sign. This is free. Opening the amounts takes a few seconds…');
+      setStatus(
+        'Your wallet will ask you to sign. This is free. Opening the amounts can take a minute on slow internet…',
+      );
       const balance = await readBalanceBox(account);
       setBalanceBox(balance);
       await openAll(balance);

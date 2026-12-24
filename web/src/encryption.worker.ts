@@ -21,6 +21,8 @@ import { inGroups } from './groups.ts';
 import { PERMISSION_LASTS, WRONG_CLOCK, permissionTime } from './permission-time.ts';
 
 const TRIES = 4;
+/** Each try can already wait long at Zama's service. After this many milliseconds, it is better to say so. */
+const PATIENCE = 30_000;
 
 const answer = (message: FromWorker) => {
   self.postMessage(message);
@@ -122,11 +124,12 @@ async function getPermit(id: number, user: Address, contracts: Address[]) {
 
 /** Zama's service can need a few seconds before it knows a number that was just made. */
 async function patiently<T>(work: () => Promise<T>) {
+  const began = Date.now();
   for (let attempt = 1; ; attempt++) {
     try {
       return await work();
     } catch (error) {
-      if (attempt === TRIES) throw error;
+      if (attempt === TRIES || Date.now() - began > PATIENCE) throw error;
       await new Promise((resolve) => setTimeout(resolve, 3000));
     }
   }
