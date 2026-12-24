@@ -36,4 +36,26 @@ void describe('the hosting settings', () => {
     for (const path of ['/employer', '/employer/0x1', '/work/0x1', '/pay/0x1']) assert.match(path, page);
     assert.doesNotMatch('/assets/old.js', page);
   });
+
+  void it('are the same on Cloudflare', () => {
+    // The file has an address on its own line, and then its rules with two spaces before them.
+    const rules: Rule[] = [];
+    for (const line of readFileSync(new URL('public/_headers', web), 'utf8').split(/\r?\n/)) {
+      const [, key, value] = /^ {2}([\w-]+): (.+)$/.exec(line) ?? [];
+      if (line.startsWith('/')) rules.push({ source: line.replace('*', '(.*)'), headers: [] });
+      else if (key) rules.at(-1)?.headers.push({ key, value });
+      // Cloudflare ignores longer lines, and the website would lose its protection.
+      assert.ok(line.length < 2000);
+    }
+    assert.deepEqual(rules, headers);
+
+    const links = readFileSync(new URL('public/_redirects', web), 'utf8').split(/\r?\n/);
+    const opened = links.filter((line) => line.startsWith('/')).map((line) => line.split(' '));
+    assert.deepEqual(
+      opened.map(([path]) => path),
+      ['/employer', '/employer/*', '/work/*', '/pay/*'],
+    );
+    // 200 keeps the address in the browser. Any other number would send people to the home page.
+    for (const [, target, status] of opened) assert.deepEqual([target, status], ['/', '200']);
+  });
 });

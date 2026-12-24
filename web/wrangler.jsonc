@@ -1,0 +1,7 @@
+{
+  // Hosting on Cloudflare. Build first, because it only uploads the finished website.
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "paidup",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist", "not_found_handling": "none" },
+}

@@ -1,0 +1,6 @@
+# Cloudflare reads this file. These links open the website itself, and the address stays the same.
+# Anything else that does not exist gives an error, so a browser never keeps the home page in place of a missing file.
+/employer / 200
+/employer/* / 200
+/work/* / 200
+/pay/* / 200
