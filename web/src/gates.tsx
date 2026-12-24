@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { Address } from 'viem';
 
 import { readFeeMoney } from './chain.ts';
+import { isPhone, metaMaskLink } from './open-in-metamask.ts';
 import { CopyLink, Intro, useAsking } from './parts.tsx';
 import type { PayPeriod } from './pay-period.ts';
 import { usePayPeriod } from './use-pay-period.ts';
@@ -73,19 +74,45 @@ function FeeHelp({ account, fees }: { account: Address; fees: bigint }) {
   );
 }
 
+const GetMetaMask = ({ children }: { children: ReactNode }) => (
+  <a href="https://metamask.io/download" target="_blank" rel="noreferrer">
+    {children}
+  </a>
+);
+
+function NoWallet() {
+  if (!isPhone(navigator.userAgent)) {
+    return (
+      <p className="meaning">
+        <strong>No wallet found.</strong> <GetMetaMask>Get MetaMask</GetMetaMask>, then refresh this page. Use a wallet
+        that holds test tokens only.
+      </p>
+    );
+  }
+  const page = window.location.href;
+  return (
+    <>
+      <p className="meaning">On a phone, PaidUp works inside the MetaMask app.</p>
+      <div className="form-row">
+        <a className="button" href={metaMaskLink(page)}>
+          Open in MetaMask
+        </a>
+        <CopyLink label="Copy this link" link={page} />
+      </div>
+      <p>
+        If nothing opens, copy the link and paste it in the browser inside the MetaMask app. No app yet?{' '}
+        <GetMetaMask>Get MetaMask</GetMetaMask>. Use a wallet that holds test tokens only.
+      </p>
+    </>
+  );
+}
+
 function Connect({ choices, connect }: { choices: WalletApp[]; connect: (choice: WalletApp) => Promise<void> }) {
   const { asking, problem, ask } = useAsking();
   return (
     <>
       {choices.length === 0 ? (
-        <p className="meaning">
-          <strong>No wallet found.</strong> On a computer,{' '}
-          <a href="https://metamask.io/download" target="_blank" rel="noreferrer">
-            get MetaMask
-          </a>
-          , then refresh this page. On a phone, open this same link in the browser inside the MetaMask app. Use a wallet
-          that holds test tokens only.
-        </p>
+        <NoWallet />
       ) : (
         <div className="form-row">
           {choices.map((choice) => (
