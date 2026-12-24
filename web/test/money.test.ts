@@ -65,6 +65,7 @@ void describe('the money', () => {
     assert.equal(whyNotCheck(period), undefined);
     assert.match(whyNotCheck({ ...period, workers: [] }) ?? '', /Add your workers/);
     assert.match(whyNotCheck({ ...period, acceptedCount: 1 }) ?? '', /every worker has accepted/);
+    assert.match(whyNotCheck({ ...period, lockedBox: `0x${'0'.repeat(64)}` }) ?? '', /Lock the money first/);
     assert.match(whyNotCheck({ ...period, badge: 1 }) ?? '', /was checked/);
   });
 });
