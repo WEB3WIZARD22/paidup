@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { type Address, type Hex, isAddressEqual } from 'viem';
+import { type Address, type Hex, isAddressEqual, parseEther } from 'viem';
 
 import { Collect } from './Collect.tsx';
 import { EmployerHistory } from './EmployerHistory.tsx';
@@ -29,6 +29,7 @@ export function WorkerPage({ address }: { address: Address }) {
     <WithWallet
       title="See your own pay"
       text="Connect the wallet you gave your employer. Only that wallet can open your pay."
+      fees={parseEther('0.00003')}
     >
       {(connection) => (
         <WithPayPeriod address={address}>

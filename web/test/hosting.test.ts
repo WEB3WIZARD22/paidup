@@ -12,7 +12,12 @@ const { rewrites, headers } = JSON.parse(readFileSync(new URL('vercel.json', web
 };
 
 /** These are only links that people press, or examples. The website never reads from them. */
-const ONLY_LINKS = ['https://testnet.bscscan.com', 'https://example.com'];
+const ONLY_LINKS = [
+  'https://testnet.bscscan.com',
+  'https://example.com',
+  'https://metamask.io',
+  'https://docs.bnbchain.org',
+];
 
 void describe('the hosting settings', () => {
   void it('allow every address that the website reads from', () => {

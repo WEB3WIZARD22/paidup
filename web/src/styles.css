@@ -911,3 +911,60 @@ textarea[aria-invalid='true'] {
 .funding .warning {
   margin-bottom: 14px;
 }
+
+/* Help for people who are new here. */
+.fee-help {
+  background: var(--rose);
+}
+.fee-help .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 32px;
+  padding-block: 18px;
+}
+.fee-help p {
+  flex: 1 1 420px;
+  max-width: 46em;
+}
+.how {
+  background: var(--pale);
+}
+.how .wrap {
+  padding-block: 64px;
+}
+.how-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 24px 48px;
+  margin-top: 28px;
+}
+.how strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 20px;
+}
+.try {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  margin-top: 48px;
+  padding-top: 40px;
+  border-top: 2px solid var(--ink);
+}
+.try p {
+  max-width: 42em;
+}
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 24px;
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}

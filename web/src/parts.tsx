@@ -45,8 +45,10 @@ export function useSending(refresh: () => void) {
   return { asking, problem, status, send };
 }
 
-/** A private link that people send each other themselves, outside this website. */
-export function CopyLink({ label, name, link }: { label: string; name?: string; link: string }) {
+type CopyLinkProps = { label: string; name?: string; link: string; done?: string };
+
+/** A private link, or a wallet address, that people send each other themselves, outside this website. */
+export function CopyLink({ label, name, link, done = 'Link copied' }: CopyLinkProps) {
   const [copied, setCopied] = useState<{ link: string; worked: boolean }>();
   // Once there is a newer link, the old one no longer counts as copied.
   const worked = copied?.link === link ? copied.worked : undefined;
@@ -67,11 +69,11 @@ export function CopyLink({ label, name, link }: { label: string; name?: string; 
           );
         }}
       >
-        {worked ? 'Link copied' : label}
+        {worked ? done : label}
       </button>
       {worked === false && (
         <label className="link-to-copy">
-          Your browser did not copy it. Copy this link yourself:
+          Your browser did not copy it. Copy this yourself:
           <input readOnly value={link} />
         </label>
       )}
