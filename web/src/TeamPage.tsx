@@ -16,7 +16,7 @@ import {
 } from './new-worker.ts';
 import { Field, Intro, useAsking } from './parts.tsx';
 import { type PayPeriod, type Worker, duration, moment, shorten, verdict, workerStatus } from './pay-period.ts';
-import type { Connection } from './use-wallet.ts';
+import { type Connection, PlainProblem } from './use-wallet.ts';
 
 /** Where an employer builds the team of one pay period. */
 export function TeamPage({ address, connection }: { address: Address; connection: Connection }) {
@@ -234,7 +234,11 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
         });
         const { text, fingerprint } = writeAgreement({ payPeriod, worker: worker.wallet, tasks: worker.tasks });
         // Saved before sending, so the words can never be lost once the offer is on the blockchain.
-        saveAgreement(fingerprint, { name: worker.name, text });
+        if (!saveAgreement(fingerprint, { name: worker.name, text })) {
+          throw new PlainProblem(
+            'Your browser has no space left to save this agreement, or does not allow it. Nothing was sent. Try another browser.',
+          );
+        }
         setStatus('The pay is hidden. Your wallet will now ask you to confirm the offer.');
         const shares = worker.tasks.map(({ share }) => share);
         await offerPay(
