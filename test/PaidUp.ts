@@ -29,8 +29,7 @@ const SUBMITTED = 1;
 const OBJECTED = 2;
 const APPROVED = 3;
 const REJECTED = 4;
-const DISPUTED = 5;
-const SPLIT = 6;
+const SPLIT = 5;
 
 const DAY = 24 * 60 * 60;
 const WEEK = 7 * DAY;
@@ -39,18 +38,13 @@ const PROOF = keccak256(toHex('https://example.com/recording + random secret'));
 const FIXED_PROOF = keccak256(toHex('https://example.com/longer-recording + random secret'));
 const REASON = keccak256(toHex('Task 1: lasted 20 minutes, not 30 + random secret'));
 
-const REPLY = keccak256(toHex('The recording was cut short, but the AMA lasted 31 minutes + random secret'));
-
-// The website uses this address, which nobody controls, so that every dispute ends in a split.
-const NOBODY = '0x000000000000000000000000000000000000dEaD';
-
 const NOT_YOURS_TO_READ = { name: 'AclUserDecryptionError' };
 const NOT_PUBLIC = { name: 'AclPublicDecryptionError' };
 
 void describe('PaidUp', async function () {
   const { fhevm, networkHelpers, viem } = await network.create();
   const { time } = networkHelpers;
-  const [employer, ada, tunde, sam, outsider, neutral] = await viem.getWalletClients();
+  const [employer, ada, tunde, sam, outsider] = await viem.getWalletClients();
   type Wallet = typeof employer;
   const factory = await viem.deployContract('PaidUpFactory');
 
@@ -64,16 +58,11 @@ void describe('PaidUp', async function () {
 
   // Every test gets a new contract and a new pretend dollar. The employer starts with $10,000. Payday is in 30 days,
   // and workers then have 30 days to collect.
-  async function deploy(
-    startingUnits = usd(10_000),
-    timeToPayday = MONTH,
-    collectionTime = MONTH,
-    judge: Address = neutral.account.address,
-  ) {
+  async function deploy(startingUnits = usd(10_000), timeToPayday = MONTH, collectionTime = MONTH) {
     const token = await viem.deployContract('TestDollar');
     await token.write.mint([employer.account.address, startingUnits]);
     const payday = BigInt((await time.latest()) + timeToPayday);
-    await factory.write.createPayPeriod([token.address, payday, BigInt(collectionTime), judge]);
+    await factory.write.createPayPeriod([token.address, payday, BigInt(collectionTime)]);
     const payPeriods = await factory.read.payPeriodsOf([employer.account.address]);
     return viem.getContractAt('PaidUp', payPeriods[payPeriods.length - 1]);
   }
@@ -476,8 +465,7 @@ void describe('PaidUp', async function () {
       const testnet = await network.create({ network: 'hardhatMainnet', override: { chainId: 97 } });
       const fake = await testnet.viem.deployContract('TestDollar');
       const testnetFactory = await testnet.viem.deployContract('PaidUpFactory');
-      const create = (token: Address) =>
-        testnetFactory.write.createPayPeriod([token, payday, BigInt(MONTH), neutral.account.address]);
+      const create = (token: Address) => testnetFactory.write.createPayPeriod([token, payday, BigInt(MONTH)]);
       await assert.rejects(create(fake.address), /WrongToken/);
       await create(BNB_TESTNET_CUSDC);
 
@@ -487,7 +475,6 @@ void describe('PaidUp', async function () {
         BNB_TESTNET_CUSDC,
         payday,
         BigInt(MONTH),
-        neutral.account.address,
       ]);
       await assert.rejects(attempt, /TestNetworksOnly/);
     });
@@ -499,8 +486,8 @@ void describe('PaidUp', async function () {
     // Ada's tasks from the PRD: 5 AMAs (8% each), 5 X posts (8% each) and 4 weekly reports (5% each).
     const ADA_TASKS = [...Array<number>(10).fill(8), ...Array<number>(4).fill(5)];
 
-    async function startedPeriod(shares = SHARES, judge = neutral.account.address) {
-      const paidUp = await deploy(usd(200), MONTH, MONTH, judge);
+    async function startedPeriod(shares = SHARES) {
+      const paidUp = await deploy(usd(200));
       await offerUnits(paidUp, ada, usd(200), AGREEMENT, shares);
       await accept(paidUp, ada);
       await lock(paidUp, 200);
@@ -690,7 +677,7 @@ void describe('PaidUp', async function () {
       const token = await viem.deployContract('TestDollar');
       const now = await time.latest();
       for (const payday of [now, now + 366 * DAY]) {
-        const args = [token.address, BigInt(payday), BigInt(MONTH), neutral.account.address] as const;
+        const args = [token.address, BigInt(payday), BigInt(MONTH)] as const;
         await assert.rejects(factory.write.createPayPeriod(args), /InvalidPayday/);
       }
 
@@ -706,114 +693,73 @@ void describe('PaidUp', async function () {
     });
 
     void describe('disputes', function () {
-      const dispute = (paidUp: PaidUp, taskId: number, reply: Hex = REPLY, worker: Wallet = ada) =>
-        paidUp.write.disputeTask([BigInt(taskId), reply], { account: worker.account });
-      const decide = (paidUp: PaidUp, taskId: number, approved: boolean, judge: Wallet = neutral) =>
-        paidUp.write.decideTask([address, BigInt(taskId), approved], { account: judge.account });
+      const dispute = (paidUp: PaidUp, taskId: number, worker: Wallet = ada) =>
+        paidUp.write.disputeTask([BigInt(taskId)], { account: worker.account });
 
-      async function disputed(taskId = 0, shares = SHARES) {
+      async function objected(shares = SHARES) {
         const paidUp = await startedPeriod(shares);
-        await submit(paidUp, taskId);
-        await object(paidUp, taskId);
-        await dispute(paidUp, taskId);
+        await submit(paidUp, 0);
+        await object(paidUp, 0);
         return paidUp;
       }
 
-      void it('gives the neutral person 3 days, and pays nothing while they decide', async function () {
-        const paidUp = await disputed();
-        const [task] = await tasksOf(paidUp, ada);
-        assert.equal(task.status, DISPUTED);
-        assert.equal(task.reply, REPLY);
-        assert.equal(task.proof, PROOF);
-        assert.equal(task.reason, REASON);
-        assert.equal(task.deadline, BigInt((await time.latest()) + 3 * DAY));
-        assert.equal(await percent(paidUp), 0);
-      });
-
-      void it('counts the task if the neutral person approves it, and not if they reject it', async function () {
-        for (const [approved, status, earned] of [
-          [true, APPROVED, 40],
-          [false, REJECTED, 0],
-        ] as const) {
-          const paidUp = await disputed();
-          await decide(paidUp, 0, approved);
-          assert.equal(await statusOf(paidUp, 0), status);
-          assert.equal(await percent(paidUp), earned);
-
-          // The decision is final, even much later.
-          await assert.rejects(decide(paidUp, 0, !approved), /NotDisputed/);
-          await assert.rejects(submit(paidUp, 0, FIXED_PROOF), /CannotSubmit/);
-          await assert.rejects(dispute(paidUp, 0), /CannotDispute/);
-          await time.increase(10 * DAY);
-          assert.equal(await statusOf(paidUp, 0), status);
-          assert.equal(await percent(paidUp), earned);
-        }
-      });
-
-      void it('settles only the disputed task, and does not hold back other pay', async function () {
-        const paidUp = await disputed();
-        await submit(paidUp, 1);
-        await approve(paidUp, 1);
-        assert.equal(await percent(paidUp), 40);
-        await assert.rejects(decide(paidUp, 1, false), /NotDisputed/);
-        await assert.rejects(decide(paidUp, 2, true), /NotDisputed/);
-
-        await decide(paidUp, 0, false);
-        assert.deepEqual(
-          (await tasksOf(paidUp, ada)).map((task) => task.status),
-          [REJECTED, APPROVED, OPEN],
-        );
-        assert.equal(await percent(paidUp), 40);
-      });
-
-      void it('splits the share equally if the neutral person never replies, even for an odd share', async function () {
+      void it('splits the pay in half at once when the worker disagrees, even for an odd share', async function () {
         for (const [shares, half] of [
           [[40, 60], 20],
           [[5, 95], 2.5],
           [[1, 99], 0.5],
         ] as const) {
-          const paidUp = await disputed(0, [...shares]);
-          const deadline = await deadlineOf(paidUp, 0);
-          await time.increaseTo(deadline);
-          assert.equal(await statusOf(paidUp, 0), DISPUTED);
+          const paidUp = await objected([...shares]);
           assert.equal(await percent(paidUp), 0);
+          await dispute(paidUp, 0);
 
-          await time.increaseTo(deadline + 1n);
-          assert.equal(await statusOf(paidUp, 0), SPLIT);
+          const [task] = await tasksOf(paidUp, ada);
+          assert.equal(task.status, SPLIT);
+          assert.equal(task.proof, PROOF);
+          assert.equal(task.reason, REASON);
+          assert.equal(task.deadline, BigInt(await time.latest()));
           assert.equal(await percent(paidUp), half);
         }
       });
 
-      void it('splits every dispute in half when nobody is the neutral person, up to the last dollar', async function () {
-        const paidUp = await startedPeriod(SHARES, NOBODY);
-        await submit(paidUp, 0);
-        await object(paidUp, 0);
+      void it('is final, so neither side can change the task afterwards', async function () {
+        const paidUp = await objected();
         await dispute(paidUp, 0);
-        for (const wallet of [employer, ada, neutral, outsider]) {
-          await assert.rejects(decide(paidUp, 0, true, wallet), /OnlyNeutralPerson/);
+        for (const wait of [0, 10 * DAY, MONTH]) {
+          await time.increase(wait + 1);
+          await assert.rejects(submit(paidUp, 0, FIXED_PROOF), /CannotSubmit/);
+          await assert.rejects(approve(paidUp, 0), /NotUnderReview/);
+          await assert.rejects(object(paidUp, 0), /NotUnderReview/);
+          await assert.rejects(dispute(paidUp, 0), /CannotDispute/);
+          assert.equal(await statusOf(paidUp, 0), SPLIT);
+          assert.equal(await percent(paidUp), 20);
         }
+      });
+
+      void it('settles only the disputed task, and does not hold back other pay', async function () {
+        const paidUp = await objected();
+        await submit(paidUp, 1);
+        await approve(paidUp, 1);
+        await dispute(paidUp, 0);
+        assert.deepEqual(
+          (await tasksOf(paidUp, ada)).map((task) => task.status),
+          [SPLIT, APPROVED, OPEN],
+        );
+        assert.equal(await percent(paidUp), 60);
+      });
+
+      void it('pays both halves up to the last dollar', async function () {
+        const paidUp = await objected();
+        await dispute(paidUp, 0);
         await submit(paidUp, 1);
         await approve(paidUp, 1);
         await time.increaseTo((await paidUp.read.payday()) + 1n);
-        assert.equal(await statusOf(paidUp, 0), SPLIT);
 
         // Half of 40%, and all of the other 40%. The third task was never done.
         await paidUp.write.collect({ account: ada.account });
         assert.equal(await balance(paidUp, address), usd(120));
         await paidUp.write.close();
         assert.equal(await balance(paidUp, employer.account.address), usd(80));
-      });
-
-      void it('lets the neutral person decide until the last second, and never after', async function () {
-        const onTime = await disputed();
-        await time.setNextBlockTimestamp(await deadlineOf(onTime, 0));
-        await decide(onTime, 0, true);
-        assert.equal(await statusOf(onTime, 0), APPROVED);
-
-        const late = await disputed();
-        await time.increaseTo((await deadlineOf(late, 0)) + 1n);
-        await assert.rejects(decide(late, 0, true), /NotDisputed/);
-        assert.equal(await statusOf(late, 0), SPLIT);
       });
 
       void it('lets the worker dispute until the last second of the 2 days, and never after', async function () {
@@ -824,7 +770,7 @@ void describe('PaidUp', async function () {
         }
         await time.setNextBlockTimestamp(await deadlineOf(paidUp, 0));
         await dispute(paidUp, 0);
-        assert.equal(await statusOf(paidUp, 0), DISPUTED);
+        assert.equal(await statusOf(paidUp, 0), SPLIT);
 
         await time.increaseTo((await deadlineOf(paidUp, 1)) + 1n);
         await assert.rejects(dispute(paidUp, 1), /CannotDispute/);
@@ -832,71 +778,31 @@ void describe('PaidUp', async function () {
       });
 
       void it('lets the worker dispute a second objection after trying a fix', async function () {
-        const paidUp = await startedPeriod();
-        await submit(paidUp, 0);
-        await object(paidUp, 0);
+        const paidUp = await objected();
         await submit(paidUp, 0, FIXED_PROOF);
         await object(paidUp, 0);
         await dispute(paidUp, 0);
-        await decide(paidUp, 0, true);
         assert.equal((await tasksOf(paidUp, ada))[0].proof, FIXED_PROOF);
-        assert.equal(await percent(paidUp), 40);
+        assert.equal(await percent(paidUp), 20);
       });
 
-      void it('lets nobody else decide or dispute', async function () {
-        const paidUp = await disputed();
-        for (const wallet of [employer, ada, tunde, outsider]) {
-          await assert.rejects(decide(paidUp, 0, true, wallet), /OnlyNeutralPerson/);
+      void it('lets nobody else dispute', async function () {
+        const paidUp = await objected();
+        for (const wallet of [employer, tunde, outsider]) {
+          await assert.rejects(dispute(paidUp, 0, wallet), /InvalidTask/);
         }
-        await submit(paidUp, 1);
-        await object(paidUp, 1);
-        for (const wallet of [employer, neutral, tunde, outsider]) {
-          await assert.rejects(dispute(paidUp, 1, REPLY, wallet), /InvalidTask/);
-        }
-        assert.equal(await statusOf(paidUp, 0), DISPUTED);
-        assert.equal(await statusOf(paidUp, 1), OBJECTED);
+        assert.equal(await statusOf(paidUp, 0), OBJECTED);
       });
 
-      void it('stops both sides from changing a task while it is disputed', async function () {
-        const paidUp = await disputed();
-        await assert.rejects(submit(paidUp, 0, FIXED_PROOF), /CannotSubmit/);
-        await assert.rejects(approve(paidUp, 0), /NotUnderReview/);
-        await assert.rejects(object(paidUp, 0), /NotUnderReview/);
-        // Disputing again would restart the neutral person's 3 days.
-        await assert.rejects(dispute(paidUp, 0), /CannotDispute/);
-        assert.equal(await statusOf(paidUp, 0), DISPUTED);
-      });
-
-      void it('refuses a dispute without a reply, or without an objection', async function () {
+      void it('refuses a dispute without an objection', async function () {
         const paidUp = await startedPeriod();
         await assert.rejects(dispute(paidUp, 0), /CannotDispute/);
         await submit(paidUp, 0);
         await assert.rejects(dispute(paidUp, 0), /CannotDispute/);
-        await assert.rejects(decide(paidUp, 0, false), /NotDisputed/);
-        await object(paidUp, 0);
-        await assert.rejects(dispute(paidUp, 0, zeroHash), /MissingReply/);
         await assert.rejects(dispute(paidUp, SHARES.length), /InvalidTask/);
-        assert.equal(await statusOf(paidUp, 0), OBJECTED);
-      });
-
-      void it('refuses a neutral person who is the employer, a worker or nobody', async function () {
-        const token = await viem.deployContract('TestDollar');
-        const payday = BigInt((await time.latest()) + DAY);
-        for (const person of [zeroAddress, employer.account.address]) {
-          const attempt = factory.write.createPayPeriod([token.address, payday, BigInt(MONTH), person]);
-          await assert.rejects(attempt, /InvalidNeutralPerson/);
-        }
-        const paidUp = await deploy();
-        assert.equal(getAddress(await paidUp.read.neutralPerson()), getAddress(neutral.account.address));
-        await assert.rejects(offer(paidUp, neutral, 200), /InvalidWorker/);
-      });
-
-      void it('never shows the pay or the locked amount to the neutral person', async function () {
-        const paidUp = await disputed();
-        await decide(paidUp, 0, true);
-        const { pay } = await offerOf(paidUp, ada);
-        await assert.rejects(read(paidUp, pay, neutral), NOT_YOURS_TO_READ);
-        await assert.rejects(read(paidUp, await paidUp.read.lockedAmount(), neutral), NOT_YOURS_TO_READ);
+        await approve(paidUp, 0);
+        await assert.rejects(dispute(paidUp, 0), /CannotDispute/);
+        assert.equal(await statusOf(paidUp, 0), APPROVED);
       });
     });
 
@@ -983,29 +889,30 @@ void describe('PaidUp', async function () {
         assert.equal(await read(paidUp, await paidUp.read.lockedAmount(), employer), usd(40));
       });
 
-      void it('pays undisputed work on payday, and the disputed task once it is settled', async function () {
+      void it('pays settled work on payday, and a later task once it is settled', async function () {
         const paidUp = await workedPeriod([0]);
         await time.increaseTo((await paidUp.read.payday()) - BigInt(DAY));
         await submit(paidUp, 1);
         await object(paidUp, 1);
-        await paidUp.write.disputeTask([1n, REPLY], { account: ada.account });
 
         await goToPayday(paidUp);
         await collect(paidUp);
         assert.equal(await balance(paidUp, address), usd(80));
         await assert.rejects(close(paidUp), /TasksNotSettled/);
 
-        await paidUp.write.decideTask([address, 1n, true], { account: neutral.account });
+        await paidUp.write.disputeTask([1n], { account: ada.account });
         await collect(paidUp);
-        assert.equal(await balance(paidUp, address), usd(160));
+        assert.equal(await balance(paidUp, address), usd(120));
+        await close(paidUp);
+        assert.equal(await balance(paidUp, employer.account.address), usd(80));
       });
 
-      void it('pays when the employer or the neutral person never replied', async function () {
+      void it('pays when the employer never replied, and half of a disputed task', async function () {
         const paidUp = await workedPeriod([]);
         await submit(paidUp, 0);
         await submit(paidUp, 1);
         await object(paidUp, 1);
-        await paidUp.write.disputeTask([1n, REPLY], { account: ada.account });
+        await paidUp.write.disputeTask([1n], { account: ada.account });
         await goToPayday(paidUp);
         await collect(paidUp);
         // 40% approved by silence, and half of the disputed 40%.
@@ -1073,11 +980,11 @@ void describe('PaidUp', async function () {
         await time.increase(DAY);
         assert.equal(await collectBy(paidUp), 0n);
 
-        // Decided by a person.
+        // Settled by the worker, who disagrees.
         await object(paidUp, 1);
-        await paidUp.write.disputeTask([1n, REPLY], { account: ada.account });
         await time.increase(DAY);
-        await paidUp.write.decideTask([address, 1n, false], { account: neutral.account });
+        assert.equal(await collectBy(paidUp), 0n);
+        await paidUp.write.disputeTask([1n], { account: ada.account });
         assert.equal(await collectBy(paidUp), BigInt((await time.latest()) + WEEK));
 
         // Settled by silence.
@@ -1112,8 +1019,8 @@ void describe('PaidUp', async function () {
         const paidUp = await workedPeriod([0]);
         await assert.rejects(close(paidUp), /TasksNotSettled/);
         await time.increaseTo((await paidUp.read.payday()) + 1n);
-        for (const wallet of [ada, neutral, outsider]) await assert.rejects(close(paidUp, wallet), /OnlyEmployer/);
-        for (const wallet of [employer, neutral, outsider]) {
+        for (const wallet of [ada, outsider]) await assert.rejects(close(paidUp, wallet), /OnlyEmployer/);
+        for (const wallet of [employer, outsider]) {
           await assert.rejects(collect(paidUp, wallet), /NothingToCollect/);
         }
         await collect(paidUp);
@@ -1133,7 +1040,7 @@ void describe('PaidUp', async function () {
         assert.equal(await peek(wallet, token.address, ada), usd(80));
         const left = await paidUp.read.lockedAmount();
         assert.equal(await peek(left, paidUp.address, employer), usd(120));
-        for (const user of [tunde, neutral, outsider]) {
+        for (const user of [tunde, outsider]) {
           await assert.rejects(peek(wallet, token.address, user), NOT_YOURS_TO_READ);
           await assert.rejects(peek(left, paidUp.address, user), NOT_YOURS_TO_READ);
         }

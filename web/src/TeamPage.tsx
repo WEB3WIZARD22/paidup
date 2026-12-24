@@ -20,7 +20,6 @@ import {
   type PayPeriod,
   TaskStatus,
   type Worker,
-  decider,
   duration,
   moment,
   shorten,
@@ -56,7 +55,6 @@ export function TeamPage({ address, connection }: { address: Address; connection
 
 function Team({ period, stale, connection, refresh }: Fresh & { connection: Connection }) {
   const { look, title, meaning } = verdict(period);
-  const judge = decider(period);
   const canChange = !period.started && period.now < period.payday;
   return (
     <div className="wrap team">
@@ -98,7 +96,7 @@ function Team({ period, stale, connection, refresh }: Fresh & { connection: Conn
             <dt>Time to collect</dt>
             <dd>{duration(period.collectionTime)}</dd>
             <dt>If you and a worker disagree</dt>
-            <dd>{judge ? `${shorten(judge)} decides` : 'That task’s pay is split in half'}</dd>
+            <dd>That task’s pay is split in half</dd>
           </dl>
           <a href={`/pay/${period.address}`}>See what the public sees</a>
         </section>

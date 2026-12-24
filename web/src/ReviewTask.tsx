@@ -3,7 +3,7 @@ import type { Address } from 'viem';
 
 import { approveTask, sendBack } from './chain.ts';
 import { Field, ProofLinks, useSending } from './parts.tsx';
-import { type PayPeriod, TaskStatus, type Worker, decider, moment, shorten } from './pay-period.ts';
+import { type PayPeriod, TaskStatus, type Worker, moment } from './pay-period.ts';
 import { LONGEST_REASON, findNote, reasonProblem, writeNote } from './task-notes.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
 import { keepWords } from './words.ts';
@@ -24,7 +24,6 @@ export function ReviewTask({ period, worker, index, doneWhen, connection, refres
   const { asking, problem, status: progress, send } = useSending(refresh);
   const { status, deadline, proof, reason } = worker.tasks[index];
   const payPeriod = period.address as Address;
-  const judge = decider(period);
   const place = { payPeriod, worker: worker.address as Address, task: index };
   const words = findNote(proof, 'proof', place);
 
@@ -99,11 +98,10 @@ export function ReviewTask({ period, worker, index, doneWhen, connection, refres
           <p className="note">The worker can send new proof or disagree until {moment(deadline)}.</p>
         </>
       )}
-      {status === TaskStatus.Disputed && (
+      {status === TaskStatus.Split && (
         <p>
-          {judge
-            ? `The worker disagrees. ${shorten(judge)} can decide until ${moment(deadline)}. If they do not, the pay is split in half.`
-            : `The worker disagrees. After ${moment(deadline)} they earn half of this task. The other half comes back to you when the pay period closes.`}
+          The worker disagreed, so they earned half of this task. The other half comes back to you when the pay period
+          closes.
         </p>
       )}
       <p role="status">{progress}</p>

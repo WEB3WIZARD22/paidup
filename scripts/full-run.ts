@@ -2,8 +2,7 @@
 // Rehearse on this computer with `npm run full:local`, then run it for real with `npm run full:testnet`.
 // If a run stops halfway, run it again: it looks at the contract and carries on from there.
 //
-// One person plays every role. The two workers and the neutral person get throwaway wallets, made from a signature by the
-// employer's wallet. Their keys are never printed or saved, because the same signature makes the same wallets again.
+// One person plays every role. The three workers get throwaway wallets, made from a signature by the employer's wallet. Their keys are never printed or saved, because the same signature makes the same wallets again.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -54,7 +53,7 @@ const TIME_TO_COLLECT = 7n * 24n * 60n * MINUTE;
 
 // Gas needed, with some extra to spare: for your own wallet, depending on how far the run is, and for the others.
 const GAS_FOR_YOU = { new: 11_000_000n, offers: 7_500_000n, tasks: 2_500_000n };
-const GAS_FOR = { Ada: 3_000_000n, Tunde: 2_600_000n, Neutral: 200_000n };
+const GAS_FOR = { Ada: 3_000_000n, Tunde: 2_600_000n, Sam: 2_800_000n };
 
 const usd = (dollars: number) => BigInt(dollars) * 1_000_000n;
 const dollars = (units: bigint) => `$${String(Number(units) / 1_000_000)}`;
@@ -63,14 +62,14 @@ const dollars = (units: bigint) => `$${String(Number(units) / 1_000_000)}`;
 const OPEN = 0;
 const SUBMITTED = 1;
 const OBJECTED = 2;
-const DISPUTED = 5;
 
 type Plan = 'approve' | 'dispute' | 'never done';
 const TEAM = [
   { name: 'Ada', pay: usd(200), shares: [40, 40, 20], plans: ['approve', 'dispute', 'never done'] as Plan[] },
   { name: 'Tunde', pay: usd(300), shares: [100], plans: ['approve'] as Plan[] },
+  { name: 'Sam', pay: usd(150), shares: [50, 50], plans: ['approve', 'approve'] as Plan[] },
 ] as const;
-const TOTAL = usd(500);
+const TOTAL = usd(650);
 
 function stop(reason: string): never {
   console.error(`\nSTOPPED: ${reason}`);
@@ -170,17 +169,18 @@ async function throwawayWallet(role: string) {
 }
 const ada = await throwawayWallet('Ada');
 const tunde = await throwawayWallet('Tunde');
-const neutral = await throwawayWallet('the neutral person');
+const sam = await throwawayWallet('Sam');
 type Helper = typeof ada;
 const team = [
   { ...TEAM[0], wallet: ada },
   { ...TEAM[1], wallet: tunde },
+  { ...TEAM[2], wallet: sam },
 ];
 
 const fees = [
   { name: 'Ada', wallet: ada, gas: GAS_FOR.Ada },
   { name: 'Tunde', wallet: tunde, gas: GAS_FOR.Tunde },
-  { name: 'The neutral person', wallet: neutral, gas: GAS_FOR.Neutral },
+  { name: 'Sam', wallet: sam, gas: GAS_FOR.Sam },
 ];
 const missingFee = async ({ wallet, gas }: (typeof fees)[number]) =>
   gas * gasPrice - (await publicClient.getBalance({ address: wallet.account.address }));
@@ -220,12 +220,7 @@ writeFileSync(progressFile, paidUpAddress);
 if (!unfinished) {
   await finish(
     'The factory created the pay period',
-    factory.write.createPayPeriod([
-      token.address,
-      (await chainTime()) + TIME_TO_PAYDAY,
-      TIME_TO_COLLECT,
-      neutral.account.address,
-    ]),
+    factory.write.createPayPeriod([token.address, (await chainTime()) + TIME_TO_PAYDAY, TIME_TO_COLLECT]),
   );
   // Someone else could have used the factory in between, and then this address is theirs.
   const made = await factory.read.payPeriodsOf([employerAddress]);
@@ -358,7 +353,7 @@ if (badge !== 2) stop('the pay is not fully funded, so the work cannot start.');
 const { pay: adaPay } = await paidUp.read.offerOf([ada.account.address]);
 check('The employer can open Ada’s pay', (await open(adaPay, paidUp.address, employer)) === usd(200));
 await checkCannotOpen('Tunde', adaPay, tunde);
-await checkCannotOpen('The neutral person', adaPay, neutral);
+await checkCannotOpen('Sam', adaPay, sam);
 
 console.log('\n7. Doing the tasks');
 const fingerprint = (text: string) => keccak256(toHex(`${text} ${generatePrivateKey()}`));
@@ -378,10 +373,7 @@ for (const { name, plans, wallet } of team) {
       } else if (status === SUBMITTED) {
         await finish(`${task}: employer objects`, paidUp.write.objectToTask([address, id, fingerprint('Reason')]));
       } else if (status === OBJECTED) {
-        await finish(`${task}: worker disputes`, worker.write.disputeTask([id, fingerprint('Reply')], { gasPrice }));
-      } else if (status === DISPUTED) {
-        const judge = await as(neutral);
-        await finish(`${task}: neutral person approves`, judge.write.decideTask([address, id, true], { gasPrice }));
+        await finish(`${task}: worker disagrees, so it is split in half`, worker.write.disputeTask([id], { gasPrice }));
       } else {
         break;
       }
@@ -427,7 +419,7 @@ if (!(await paidUp.read.closed())) {
 check('The pay period is closed', (await paidUp.read.closed()) && (await paidUp.read.lockedAmount()) === zeroHash);
 
 const sendingFee = 21_000n * gasPrice;
-for (const wallet of [ada, tunde, neutral]) {
+for (const wallet of [ada, tunde, sam]) {
   const left = (await publicClient.getBalance({ address: wallet.account.address })) - sendingFee;
   if (left <= 0n) continue;
   const hash = await wallet.sendTransaction({ to: employerAddress, value: left, gas: 21_000n, gasPrice });

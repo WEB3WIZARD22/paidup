@@ -8,9 +8,10 @@ import {IERC7984Receiver} from "@openzeppelin/confidential-contracts/interfaces/
 
 /// @title PaidUp
 /// @notice Workers accept their hidden pay, the employer locks private test dollars, and the public can see whether the
-/// pay is fully funded. Workers then submit proof of each task for the employer to review, and a neutral person settles
-/// disputes. From payday, workers collect what they earned, and the leftovers go back to the employer. Amounts are never
-/// made public, but task shares and results are. TEST VERSION: test networks only.
+/// pay is fully funded. Workers then submit proof of each task for the employer to review. If they disagree about a task,
+/// its pay is split in half at once, so nobody has to judge. From payday, workers collect what they earned, and the
+/// leftovers go back to the employer. Amounts are never made public, but task shares and results are. TEST VERSION: test
+/// networks only.
 /// @dev Amounts use 6 decimals, so $1 is 1_000_000. Texts such as agreements, proof and reasons stay off the
 /// blockchain, and only their fingerprints are stored. Fingerprints are public, so the website must add a random
 /// secret to each text first. Otherwise people could guess the text and test their guess.
@@ -41,8 +42,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         Objected,
         Approved,
         Rejected,
-        Disputed,
-        /// @dev The neutral person did not decide in time, so the worker earns half of the task's share.
+        /// @dev The worker disagreed with an objection, so they earn half of the task's share.
         Split
     }
 
@@ -50,12 +50,11 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         /// @dev Percentage of the worker's pay. A worker's shares add up to 100.
         uint8 share;
         TaskStatus status;
-        /// @dev Last moment for the employer to review (Submitted), for the worker to fix or dispute (Objected), or for
-        /// the neutral person to decide (Disputed). Once one of them settles the task, this is when that happened.
+        /// @dev Last moment for the employer to review (Submitted), or for the worker to fix or dispute (Objected). Once
+        /// one of them settles the task, this is when that happened.
         uint64 deadline;
         bytes32 proof;
         bytes32 reason;
-        bytes32 reply;
     }
 
     /// @notice How long the employer has to review proof. No reply counts as approval.
@@ -63,9 +62,6 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
     /// @notice How long the worker has to fix or dispute a task after an objection.
     uint256 public constant FIX_TIME = 2 days;
-
-    /// @notice How long the neutral person has to decide a dispute. No reply splits the task's share equally.
-    uint256 public constant DECISION_TIME = 3 days;
 
     /// @notice The shortest time the employer can give workers to collect. Without it, an employer could take back earned
     /// pay moments after payday.
@@ -83,10 +79,6 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
 
     /// @notice The project that hires and pays the workers.
     address public immutable employer;
-
-    /// @notice Settles disputed tasks, without being able to read anyone's pay. This can never change, so a worker
-    /// agrees to this person by accepting an offer.
-    address public immutable neutralPerson;
 
     /// @notice The private test dollar used for pay.
     IERC7984 public immutable token;
@@ -151,11 +143,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     error MissingReason();
     error CannotSubmit();
     error NotUnderReview();
-    error InvalidNeutralPerson();
-    error OnlyNeutralPerson();
-    error MissingReply();
     error CannotDispute();
-    error NotDisputed();
     error InvalidCollectionTime();
     error TooManyWorkers();
     error TooManyTasks();
@@ -181,22 +169,14 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     }
 
     /// @param employer_ The project's wallet. The factory always passes the wallet that called it.
-    constructor(
-        address employer_,
-        IERC7984 token_,
-        uint256 payday_,
-        uint256 collectionTime_,
-        address neutralPerson_
-    ) {
+    constructor(address employer_, IERC7984 token_, uint256 payday_, uint256 collectionTime_) {
         // 97 is BNB Smart Chain testnet. 31337 is the pretend blockchain on a developer's computer.
         if (block.chainid != 97 && block.chainid != 31337) revert TestNetworksOnly();
         // On the testnet, a made-up token must not be able to fund a badge.
         if (block.chainid == 97 && address(token_) != BNB_TESTNET_CUSDC) revert WrongToken();
         if (payday_ <= block.timestamp || payday_ > block.timestamp + MAX_TIME) revert InvalidPayday();
         if (collectionTime_ < MIN_COLLECTION_TIME || collectionTime_ > MAX_TIME) revert InvalidCollectionTime();
-        if (neutralPerson_ == address(0) || neutralPerson_ == employer_) revert InvalidNeutralPerson();
         employer = employer_;
-        neutralPerson = neutralPerson_;
         token = token_;
         payday = payday_;
         collectionTime = collectionTime_;
@@ -212,7 +192,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         externalEuint64 encryptedPay,
         bytes calldata inputProof
     ) external onlyEmployer beforeStart {
-        if (worker == address(0) || worker == employer || worker == neutralPerson) revert InvalidWorker();
+        if (worker == address(0) || worker == employer) revert InvalidWorker();
         if (agreement == 0) revert InvalidAgreement();
 
         euint64 pay = FHE.fromExternal(encryptedPay, inputProof);
@@ -386,29 +366,17 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         task.deadline = uint64(block.timestamp + FIX_TIME);
     }
 
-    /// @notice Asks the neutral person to decide one of the caller's own tasks, instead of fixing it.
-    /// @param reply The fingerprint of the worker's reply to the objection.
-    function disputeTask(uint256 taskId, bytes32 reply) external {
-        if (reply == 0) revert MissingReply();
+    /// @notice Disagrees with the objection to one of the caller's own tasks, instead of fixing it. The task's share is
+    /// split in half at once, and this is final.
+    function disputeTask(uint256 taskId) external {
         Task storage task = _taskOf(msg.sender, taskId);
         if (_currentStatus(task) != TaskStatus.Objected) revert CannotDispute();
 
-        task.status = TaskStatus.Disputed;
-        task.reply = reply;
-        task.deadline = uint64(block.timestamp + DECISION_TIME);
-    }
-
-    /// @notice Settles one disputed task. The decision is final.
-    function decideTask(address worker, uint256 taskId, bool approved) external {
-        if (msg.sender != neutralPerson) revert OnlyNeutralPerson();
-        Task storage task = _taskOf(worker, taskId);
-        if (_currentStatus(task) != TaskStatus.Disputed) revert NotDisputed();
-
-        _settle(task, approved ? TaskStatus.Approved : TaskStatus.Rejected);
+        _settle(task, TaskStatus.Split);
     }
 
     /// @notice Pays the caller what they have earned so far, from payday on. If a task is settled later, the worker can
-    /// come back for that part, so a dispute never holds back the rest. No part is ever paid twice.
+    /// come back for that part, so a late task never holds back the rest. No part is ever paid twice.
     function collect() external afterStart {
         if (block.timestamp < payday) revert BeforePayday();
         if (closed) revert AlreadyClosed();
@@ -517,7 +485,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         for (uint256 i = 0; i < shares.length; i++) {
             if (shares[i] == 0) revert InvalidShares();
             sum += shares[i];
-            _tasks[worker].push(Task(shares[i], TaskStatus.Open, 0, 0, 0, 0));
+            _tasks[worker].push(Task(shares[i], TaskStatus.Open, 0, 0, 0));
         }
         if (sum != 100) revert InvalidShares();
     }
@@ -552,7 +520,6 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         if (status == TaskStatus.Open && block.timestamp > payday) return TaskStatus.Rejected;
         if (status == TaskStatus.Submitted && block.timestamp > task.deadline) return TaskStatus.Approved;
         if (status == TaskStatus.Objected && block.timestamp > task.deadline) return TaskStatus.Rejected;
-        if (status == TaskStatus.Disputed && block.timestamp > task.deadline) return TaskStatus.Split;
     }
 
     function _setTotalPay(euint128 total) private {

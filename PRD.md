@@ -46,7 +46,7 @@ Workers cannot check beforehand whether a project has the money. Paying openly o
 5. The worker does the work and adds proof.
 6. The employer approves each task, or objects with a reason. No reply in 3 days counts as approval.
 7. If there is an objection, the worker has 2 days to fix the task or reply.
-8. If they still disagree, nobody has to judge. After 3 days, the pay for that task is split in half.
+8. If they still disagree, nobody has to judge. The pay for that task is split in half right away.
 9. The worker collects their hidden pay for the approved work.
 
 **Workers always see their own pay and tasks before they accept.** They can decline or ask for a change. They never see what other workers earn.
@@ -80,7 +80,7 @@ If Ada hosts 4 of the 5 AMAs and finishes everything else, she earns 92%. On $20
 2. The employer has 3 days after proof is submitted to approve or object. No reply counts as approval.
 3. An objection must name the task and the standard it missed.
 4. The worker has 2 days to fix the task or reply.
-5. If they still disagree, the worker presses “I disagree”. After 3 days, the worker earns half of that task’s pay and the other half returns to the employer. No person decides, not even PaidUp.
+5. If they still disagree, the worker presses “I disagree”. The worker then earns half of that task’s pay right away, and the other half returns to the employer. This is final. No person decides, not even PaidUp.
 6. Undisputed pay is not held back. Pay for rejected work returns to the employer.
 
 ## Privacy
@@ -159,7 +159,7 @@ PaidUp is one smart contract, one website and a small private database.
 | Check funding | Anyone | Compares locked money with total pay and publishes yes or no |
 | Submit proof | Worker | Records the proof’s fingerprint and starts the 3-day timer |
 | Approve or object | Employer | Settles a task or starts the 2-day reply time |
-| Disagree | Worker | Splits the pay of one task in half after 3 days |
+| Disagree | Worker | Splits the pay of one task in half right away |
 | Collect | Worker | Sends the hidden pay multiplied by the approved percentage |
 | Close | Employer | Returns leftover money |
 
@@ -168,7 +168,7 @@ PaidUp is one smart contract, one website and a small private database.
 - Zama supports [adding, comparing and multiplying hidden numbers](https://docs.zama.org/protocol/llms-full.txt). It can divide only by a visible number, so we multiply by the percentage and divide by 100.
 - A private transfer with too little money may move zero instead of failing. The contract must count the amount that actually arrived, never the amount requested.
 - The contract makes only the yes or no answer public. It must never make a pay amount or total public.
-- Blockchain timers do not run by themselves. The worker presses Collect, and the contract then checks whether the 3 days have passed.
+- Blockchain timers do not run by themselves. The worker presses Collect, and the contract then checks whether the employer’s 3 days to review have passed.
 - No private keys, passwords or real names go into the public code.
 
 ## Hackathon fit

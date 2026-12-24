@@ -22,7 +22,6 @@ const task = (share: number, status: number): Task => ({
   deadline: 0,
   proof: '0x',
   reason: '0x',
-  reply: '0x',
 });
 const worker: Worker = {
   address: '0x4f2e00000000000000000000000000000000a91c',
@@ -37,7 +36,6 @@ const worker: Worker = {
 const funded: PayPeriod = {
   address: '0x71c000000000000000000000000000000000b2e8',
   employer: '0x0000000000000000000000000000000000000001',
-  neutralPerson: '0x0000000000000000000000000000000000000002',
   payday: PAYDAY,
   collectionTime: 28 * DAY,
   started: true,

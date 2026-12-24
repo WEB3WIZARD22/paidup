@@ -8,26 +8,18 @@ export const TaskStatus = {
   Objected: 2,
   Approved: 3,
   Rejected: 4,
-  Disputed: 5,
-  Split: 6,
+  /** The worker disagreed, so the contract split the task's pay in half. */
+  Split: 5,
 } as const;
-
-/** An address that nobody controls. With it, no person decides disputes: the contract splits the task's pay in half. */
-export const NOBODY = '0x000000000000000000000000000000000000dEaD';
-/** The wallet of the person who decides disputes, which only older pay periods and ones made outside this website have. */
-export const decider = ({ neutralPerson }: Pick<PayPeriod, 'neutralPerson'>) =>
-  neutralPerson.toLowerCase() === NOBODY.toLowerCase() ? undefined : neutralPerson;
 
 export type Task = {
   share: number;
   status: number;
-  /** The last moment to review (sent), to fix or disagree (sent back), or until the split (disputed). */
+  /** The last moment to review (sent), or to fix or disagree (sent back). */
   deadline: number;
   /** The fingerprints of the proof, and of the reason it was sent back. */
   proof: `0x${string}`;
   reason: `0x${string}`;
-  /** Not all zeros once the worker disagreed, also after the dispute is over. */
-  reply: `0x${string}`;
 };
 export type Worker = {
   address: string;
@@ -47,7 +39,6 @@ export type Worker = {
 export type PayPeriod = {
   address: string;
   employer: string;
-  neutralPerson: string;
   payday: number;
   collectionTime: number;
   started: boolean;
@@ -123,8 +114,7 @@ const TASKS: Record<number, { words: string; tone: Tone } | undefined> = {
   2: { words: 'sent back', tone: 'problem' },
   3: { words: 'approved', tone: 'done' },
   4: { words: 'not approved', tone: 'problem' },
-  5: { words: 'in dispute', tone: 'waiting' },
-  6: { words: 'split in half', tone: 'waiting' },
+  5: { words: 'split in half', tone: 'waiting' },
 };
 const taskLook = (status: number) => TASKS[status] ?? { words: 'unknown', tone: 'open' as const };
 
