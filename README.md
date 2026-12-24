@@ -5,7 +5,7 @@
 [![Network](https://img.shields.io/badge/network-BNB%20Smart%20Chain%20testnet-f0b90b)](https://testnet.bscscan.com)
 
 PaidUp lets a Web3 project lock its workers' pay before the work starts. Anyone can check that the pay is fully funded,
-and nobody can see what each person earns.
+but only the employer and the worker can see what that worker earns.
 
 It is our entry for the Zama track of the
 [BNB Privacy Hackathon](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon).
@@ -18,7 +18,8 @@ It is our entry for the Zama track of the
 - [Overview](#overview)
 - [How it works](#how-it-works)
 - [Privacy](#privacy)
-- [Contract](#contract)
+- [Contracts](#contracts)
+- [Website](#website)
 - [Getting started](#getting-started)
 - [Deployments](#deployments)
 - [Repository structure](#repository-structure)
@@ -49,54 +50,71 @@ flowchart LR
     F --> G[Leftovers return to employer]
 ```
 
-1. The employer creates a pay period with a payday, a collection time and a neutral person for disputes.
+1. The employer creates a pay period with a payday and a time to collect.
 2. Each worker decrypts their own offer, checks the tasks and accepts or declines.
 3. The employer locks confidential test dollars. The contract counts the amount that arrived, not the amount promised.
 4. Anyone can call `checkFunding`. The contract compares the locked amount with the total pay while both stay encrypted.
 5. Once the result is published as fully funded, the employer can no longer withdraw, change an offer or remove a worker.
-6. Workers submit proof for each task, and the employer approves it or objects.
+6. Workers submit proof for each task, and the employer approves it or objects. If they cannot agree, the pay for that
+   task is split in half.
 7. From payday, workers collect what they earned. When everyone is done, the employer closes the period.
 
 ### Review deadlines
 
-| Event                         | Time to respond                  | If nobody responds                 |
-| ----------------------------- | -------------------------------- | ---------------------------------- |
-| Worker submits proof          | Employer: 3 days                 | The task is approved               |
-| Employer objects              | Worker: 2 days to fix or dispute | The task is rejected               |
-| Worker disputes the objection | Neutral person: 3 days           | The task's pay is split equally    |
-| Payday passes                 | Worker: 1 week to 1 year         | The employer can take the pay back |
+| Event                | Time to respond                   | If nobody responds                 |
+| -------------------- | --------------------------------- | ---------------------------------- |
+| Worker submits proof | Employer: 3 days                  | The task is approved               |
+| Employer objects     | Worker: 2 days to fix or disagree | The task is not paid               |
+| Payday passes        | Worker: 1 week to 1 year          | The employer can take the pay back |
+
+If the worker disagrees with an objection, the contract splits that task's pay in half right away. This is final, and no
+person decides it.
 
 The employer picks the collection time, and workers see it before they accept. A dispute covers one task only, so pay for
-the rest is not held back.
+the rest is not affected.
 
 ## Privacy
 
-| Data                               | Employer | That worker | Neutral person | Public |
-| ---------------------------------- | :------: | :---------: | :------------: | :----: |
-| Funded or not                      |   Yes    |     Yes     |      Yes       |  Yes   |
-| A worker's pay                     |   Yes    |     Yes     |       No       |   No   |
-| Total locked                       |   Yes    |     No      |       No       |   No   |
-| Wallet addresses                   |   Yes    |     Yes     |      Yes       |  Yes   |
-| Task percentages and their results |   Yes    |     Yes     |      Yes       |  Yes   |
+| Data                               | Employer | That worker | Public |
+| ---------------------------------- | :------: | :---------: | :----: |
+| Funded or not                      |   Yes    |     Yes     |  Yes   |
+| A worker's pay                     |   Yes    |     Yes     |   No   |
+| Total locked                       |   Yes    |     No      |   No   |
+| Wallet addresses                   |   Yes    |     Yes     |  Yes   |
+| Task percentages and their results |   Yes    |     Yes     |  Yes   |
 
 Workers cannot see each other's pay. The contract never decrypts the total pay for anyone. Agreements, proof and
-objections stay off-chain, and only their hashes are stored.
+reasons stay off-chain, and only their hashes are stored. The website passes the words on in private links and keeps them
+in the browser.
 
-## Contract
+## Contracts
 
-Everything is in [`PaidUp.sol`](contracts/PaidUp.sol). One contract is one pay period.
+[`PaidUpFactory.sol`](contracts/PaidUpFactory.sol) creates every pay period and remembers which ones are real. The
+website only trusts pay periods from this factory, so nobody can show a made-up badge.
 
-| Caller         | Functions                                                                            |
-| -------------- | ------------------------------------------------------------------------------------ |
-| Employer       | `offerPay`, `removeWorker`, `unlockFunds`, `approveTask`, `objectToTask`, `close`    |
-| Worker         | `accept`, `decline`, `submitProof`, `disputeTask`, `collect`                         |
-| Neutral person | `decideTask`                                                                         |
-| Anyone         | `checkFunding`, `publishBadge`, `badge`, `tasksOf`, `earnedBasisPoints`, `collectBy` |
+[`PaidUp.sol`](contracts/PaidUp.sol) is one pay period.
+
+| Caller   | Functions                                                                            |
+| -------- | ------------------------------------------------------------------------------------ |
+| Employer | `offerPay`, `removeWorker`, `unlockFunds`, `approveTask`, `objectToTask`, `close`    |
+| Worker   | `accept`, `decline`, `submitProof`, `disputeTask`, `collect`                         |
+| Anyone   | `checkFunding`, `publishBadge`, `badge`, `tasksOf`, `earnedBasisPoints`, `collectBy` |
 
 The employer locks pay by sending tokens to the contract with the token's `confidentialTransferAndCall`. Tokens follow
 the ERC-7984 standard.
 
 A pay period can have up to 50 workers, with up to 50 tasks each.
+
+## Website
+
+| Page              | For       | What it does                                                          |
+| ----------------- | --------- | --------------------------------------------------------------------- |
+| `/pay/<address>`  | Everyone  | Shows the badge, the progress and the employer's history              |
+| `/employer`       | Employers | Creates pay periods, adds workers, locks pay, reviews work and closes |
+| `/work/<address>` | Workers   | Opens their own pay, accepts, sends proof and collects                |
+
+Pay is encrypted in the browser before it is sent. We run no server or database. Employers and workers need a browser
+wallet such as MetaMask on BNB testnet. The public page needs no wallet.
 
 ## Getting started
 
@@ -115,13 +133,23 @@ npm test
 
 The tests run on a local chain, so you do not need a wallet or test coins.
 
+### Run the website
+
+```bash
+cd web
+npm install
+npm test
+npm run dev
+```
+
 ### Other commands
 
 ```bash
 npm run test:coverage  # tests with a coverage report
 npm run lint           # ESLint and Prettier
 npm run build:ts       # TypeScript type check
-npm run badge:local    # rehearse the funding badge check locally
+npm run full:local     # play a whole pay period with three workers locally
+npm run export:web     # update the website after a contract change
 ```
 
 ### BNB testnet
@@ -130,29 +158,32 @@ Use a wallet that has never held real money. Hardhat asks for the key and stores
 
 ```bash
 npx hardhat keystore set BSC_TESTNET_PRIVATE_KEY
-npm run badge:testnet
+npm run factory:testnet  # deploy the factory and save its address for the website
+npm run full:testnet     # play a whole pay period with free test dollars
 ```
 
 ## Deployments
 
 | Contract                                         | Network     | Address                                                                                                                        |
 | ------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| [`PaidUpFactory`](contracts/PaidUpFactory.sol)   | BNB testnet | See [`factory.ts`](web/src/factory.ts)                                                                                         |
 | [`PaidUpBadge`](contracts/PaidUpBadge.sol)       | BNB testnet | [`0xcfadb7363db4dced436536a2d1e84e90dafbef2c`](https://testnet.bscscan.com/address/0xcfadb7363db4dced436536a2d1e84e90dafbef2c) |
 | cUSDCMock, the only token `PaidUp` accepts there | BNB testnet | [`0xbD875FBC6048461f703691793049Da082CeF9e78`](https://testnet.bscscan.com/address/0xbD875FBC6048461f703691793049Da082CeF9e78) |
 
-`PaidUpBadge` is our first prototype. It compares hidden numbers but holds no tokens. `PaidUp` has passed its tests
-locally and is not on testnet yet.
+`PaidUpBadge` is our first prototype. It compares hidden numbers but holds no tokens.
 
 ## Repository structure
 
 ```text
 contracts/
-├── PaidUp.sol            The full contract
+├── PaidUp.sol            One pay period
+├── PaidUpFactory.sol     Creates pay periods and knows which are real
 ├── PaidUpBadge.sol       The badge prototype
 ├── FHECounter.sol        Example from the Zama template
 └── mocks/TestDollar.sol  Confidential token for local tests
 test/                     Tests for each contract
-scripts/check-badges.ts   Badge check for local and testnet runs
+scripts/                  Factory deployment and full runs
+web/                      The website and its tests
 PRD.md                    Product plan and rules
 ```
 
@@ -162,26 +193,35 @@ The contract has not been audited. It refuses to deploy on any main network.
 
 Known limitations:
 
-- Wrapping normal tokens into confidential ones is public. An employer should wrap more than needed, at a different time
-  from locking. In a very small team, an exact amount could reveal a salary.
+- Wrapping normal tokens into confidential ones is public, so an exact amount could hint at the pay. The website always
+  wraps the same amount for everyone.
 - The percentage of work approved is public, although the pay is not.
-- The contract cannot tell who controls the neutral person's wallet, so workers should check before accepting.
-- If the neutral person never replies, the equal split can favour whoever was wrong.
+- The contract does not know who did good work. A worker can send bad proof and disagree to get half, and an employer can
+  object to good work to pay only half. The website shows an employer's earlier disputes to every worker.
+- An employer can start again with a new wallet and an empty history.
+- An employer can invent a team from their own wallets. **Fully funded** proves that the money is locked, not that the
+  workers are real people.
+- The words of agreements, proof and reasons are only in the private links and in the browsers that opened them. If both
+  are lost, only the hashes remain.
 
 ## Roadmap
 
 - [x] Funding badge prototype on BNB testnet
 - [x] Full contract: offers, locking, tasks, disputes and collection
-- [ ] Full pay period on BNB testnet with cUSDCMock
-- [ ] Website
+- [x] Full pay period on BNB testnet with cUSDCMock
+- [x] Website for employers, workers and the public
+- [ ] Full pay period on BNB testnet with the final dispute rule
+- [ ] Website online
 - [ ] Demo video
 
-After the hackathon, we would like to hide the approval percentages, support several months at once and get an audit.
+After the hackathon, we would like to hide the approval percentages, show workers' history, support several months at once
+and get an audit.
 
 ## Contributing
 
 1. Create a branch for one feature or fix.
-2. Run `npm test`, `npm run build:ts` and `npm run lint`.
+2. Run `npm test`, `npm run build:ts` and `npm run lint`. For the website, also run `npm test` and `npm run build` in
+   `web`.
 3. Open a pull request and ask a teammate to review it.
 
 Never commit private keys, passwords or `.env` files.
