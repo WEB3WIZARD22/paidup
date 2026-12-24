@@ -12,7 +12,7 @@ const OURS: Hex = `0x${'aa'.repeat(32)}`;
 const OTHER: Hex = `0x${'bb'.repeat(32)}`;
 const EMPTY: Hex = `0x${'00'.repeat(32)}`;
 
-type Sent = { to: Address; data: Hex };
+type Sent = { to: Address; data: Hex; gasPrice?: Hex };
 type Question = { id: number; method: string; params: unknown[] };
 
 /** A pretend blockchain that gets one block longer each time the website asks for the newest one. */
@@ -23,6 +23,7 @@ let asked: Sent | undefined;
 let story: { trialFails?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
 
 const LANDS_IN = 3;
+const FEE: Hex = '0x5f5e100';
 const hex = (number: number): Hex => `0x${number.toString(16)}`;
 
 function transaction(hash: Hex) {
@@ -58,6 +59,7 @@ function receipt(hash: Hex) {
 function answer({ method, params }: Question): unknown {
   if (method === 'eth_blockNumber') return hex(++block);
   if (method === 'eth_call') return '0x';
+  if (method === 'eth_gasPrice') return FEE;
   if (method === 'eth_getTransactionByHash') return transaction(params[0] as Hex);
   if (method === 'eth_getTransactionReceipt') return receipt(params[0] as Hex);
   if (method === 'eth_getBlockByNumber') {
@@ -115,6 +117,7 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
   void it('works, and waits for 2 confirmations', async () => {
     await send();
     assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+    assert.equal(asked.gasPrice, FEE, 'the wallet did not get the current fee');
     assert.ok(block >= LANDS_IN + 1, `it stopped waiting at block ${String(block)}`);
   });
 
