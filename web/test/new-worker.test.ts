@@ -64,6 +64,10 @@ void describe('a new worker', () => {
     for (const box of ['task', 'doneWhen', 'proof']) {
       assert.match(problems({ tasks: [{ ...task('100'), [box]: invisible }] }).tasks ?? '', /every box of task 1/, box);
     }
+    for (const box of ['task', 'doneWhen', 'proof']) {
+      const hiding = { ...task('100'), [box]: `Done${'\u200B'.repeat(8)}` };
+      assert.match(problems({ tasks: [hiding] }).tasks ?? '', /Task 1 has hidden characters/, box);
+    }
     for (const share of ['', '0', '1.5', '-1', 'x']) {
       assert.match(problems({ tasks: [task(share), task('100')] }).tasks ?? '', /task 1 a share/, share);
     }
@@ -102,7 +106,7 @@ void describe('the work agreement', () => {
     assert.equal(findAgreement(fingerprint), undefined);
     saveAgreement(fingerprint, { name: 'Ada', text });
     assert.equal(fingerprintOf(text), fingerprint);
-    assert.deepEqual(findAgreement(fingerprint), { name: 'Ada', tasks: agreement.tasks });
+    assert.deepEqual(findAgreement(fingerprint), { name: 'Ada', text, tasks: agreement.tasks });
     saveAgreement(fingerprint, { name: 'Ada', text: text.replace('100', '90') });
     assert.equal(findAgreement(fingerprint), undefined);
   });

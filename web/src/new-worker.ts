@@ -4,7 +4,7 @@ import { type Address, getAddress, isAddressEqual } from 'viem';
 import type { AgreedTask } from './agreement.ts';
 import { readDollars } from './dollars.ts';
 import type { PayPeriod } from './pay-period.ts';
-import { visibleText } from './visible-text.ts';
+import { hidesSomething, visibleText } from './visible-text.ts';
 import { walletAddressProblem } from './wallet-address.ts';
 
 export const MOST_TASKS = 50;
@@ -44,6 +44,10 @@ function walletProblem(wallet: string, { employer, neutralPerson, workers }: Per
 function tasksProblem(tasks: TaskDraft[]) {
   const unfinished = tasks.findIndex(({ task, doneWhen, proof }) => ![task, doneWhen, proof].every(visibleText));
   if (unfinished >= 0) return `Fill in every box of task ${String(unfinished + 1)}.`;
+  // The worker's page refuses these, because nobody can see what they say.
+  const hiding = tasks.findIndex(({ task, doneWhen, proof }) => [task, doneWhen, proof].some(hidesSomething));
+  if (hiding >= 0)
+    return `Task ${String(hiding + 1)} has hidden characters in it. Type it yourself instead of pasting it.`;
   const unclear = tasks.findIndex(({ share }) => readShare(share) === 0);
   if (unclear >= 0) return `Give task ${String(unclear + 1)} a share of at least 1%, as a whole number.`;
   if (sharesTotal(tasks) !== 100) return 'The shares must add up to exactly 100%.';

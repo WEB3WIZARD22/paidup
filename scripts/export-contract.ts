@@ -7,6 +7,7 @@ import { format, resolveConfig } from 'prettier';
 
 const FILE = 'web/src/contract.ts';
 const PAIDUP_USES = [
+  'accept',
   'acceptedCount',
   'badge',
   'checkFunding',
@@ -14,6 +15,7 @@ const PAIDUP_USES = [
   'collectBy',
   'collectedBasisPoints',
   'collectionTime',
+  'decline',
   'earnedBasisPoints',
   'employer',
   'funded',

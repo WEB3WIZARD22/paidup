@@ -3,6 +3,7 @@ import type { Address } from 'viem';
 
 import { TeamPage } from './TeamPage.tsx';
 import { createPayPeriod, readPayPeriodsOf } from './chain.ts';
+import { WithWallet } from './gates.tsx';
 import {
   COLLECTION_CHOICES,
   type Draft,
@@ -11,84 +12,32 @@ import {
   dateField,
   paydayMoment,
 } from './new-pay-period.ts';
-import { Field, Intro, useAsking } from './parts.tsx';
+import { Field, useAsking } from './parts.tsx';
 import { type PayPeriod, date, duration, moment, shorten, verdict } from './pay-period.ts';
-import { type Connection, type WalletApp, useWallet } from './use-wallet.ts';
+import type { Connection } from './use-wallet.ts';
 
 const DAY = 24 * 60 * 60;
 
 /** With an address it shows the team of that pay period, and without one all of the employer's pay periods. */
 export function EmployerPage({ address }: { address?: Address }) {
-  const { choices, connection, connect, switchToTestnet } = useWallet();
   useEffect(() => {
     document.title = 'Pay a team | PaidUp';
   }, []);
 
-  if (!connection) return <Connect choices={choices} connect={connect} />;
-  if (!connection.onTestnet) return <WrongNetwork connection={connection} switchToTestnet={switchToTestnet} />;
-  // A different wallet is a different employer, so everything starts fresh.
-  if (address) return <TeamPage key={connection.account} address={address} connection={connection} />;
-  return <Dashboard key={connection.account} connection={connection} />;
-}
-
-function Connect({ choices, connect }: { choices: WalletApp[]; connect: (choice: WalletApp) => Promise<void> }) {
-  const { asking, problem, ask } = useAsking();
   return (
-    <Intro
+    <WithWallet
       title="Lock the pay first"
       text="Set up your team’s pay for a week or a month, and prove it is there before anyone starts work."
     >
-      {choices.length === 0 ? (
-        <p className="meaning">
-          <strong>No wallet found.</strong> Open this page in a browser that has a wallet, such as MetaMask. Use a
-          wallet that holds test tokens only.
-        </p>
-      ) : (
-        <div className="form-row">
-          {choices.map((choice) => (
-            <button
-              key={choice.id}
-              type="button"
-              disabled={asking}
-              onClick={() => {
-                ask(() => connect(choice));
-              }}
-            >
-              Connect {choice.name}
-            </button>
-          ))}
-        </div>
-      )}
-      <p>Connecting only shows us your address. PaidUp never asks for your private key or secret words.</p>
-      <p className="problem" role="alert">
-        {problem}
-      </p>
-    </Intro>
-  );
-}
-
-type WrongNetworkProps = { connection: Connection; switchToTestnet: (connection: Connection) => Promise<void> };
-
-function WrongNetwork({ connection, switchToTestnet }: WrongNetworkProps) {
-  const { asking, problem, ask } = useAsking();
-  return (
-    <Intro
-      title="Switch to BNB testnet"
-      text="Your wallet is on another network. PaidUp only works with free test tokens, never real money."
-    >
-      <button
-        type="button"
-        disabled={asking}
-        onClick={() => {
-          ask(() => switchToTestnet(connection));
-        }}
-      >
-        Switch network
-      </button>
-      <p className="problem" role="alert">
-        {problem}
-      </p>
-    </Intro>
+      {(connection) =>
+        // A different wallet is a different employer, so everything starts fresh.
+        address ? (
+          <TeamPage key={connection.account} address={address} connection={connection} />
+        ) : (
+          <Dashboard key={connection.account} connection={connection} />
+        )
+      }
+    </WithWallet>
   );
 }
 

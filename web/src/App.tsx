@@ -4,6 +4,7 @@ import { type Address, getAddress, isAddress } from 'viem';
 import { EmployerPage } from './EmployerPage.tsx';
 import { HomePage } from './HomePage.tsx';
 import { PublicPage } from './PublicPage.tsx';
+import { WorkerPage } from './WorkerPage.tsx';
 import { Logo } from './art.tsx';
 
 /** Every pay period has its own link: /pay/ and then the address of its contract. */
@@ -20,6 +21,14 @@ export function App() {
     return (
       <Frame>
         <EmployerPage address={employer[1] ? getAddress(employer[1]) : undefined} />
+      </Frame>
+    );
+  }
+  const work = /^\/work\/([^/]+)\/?$/.exec(window.location.pathname)?.[1];
+  if (work && isAddress(work, { strict: false })) {
+    return (
+      <Frame>
+        <WorkerPage address={getAddress(work)} />
       </Frame>
     );
   }

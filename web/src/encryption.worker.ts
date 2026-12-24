@@ -126,6 +126,11 @@ async function run(id: number, job: Job) {
 }
 
 self.addEventListener('message', ({ data }: MessageEvent<ToWorker>) => {
+  if ('prepare' in data) {
+    // A problem is only shown once the files are needed.
+    getReadyToHide().catch(() => undefined);
+    return;
+  }
   const { id } = data;
   if ('signature' in data) signatures.get(id)?.resolve(data.signature);
   else if ('refused' in data) signatures.get(id)?.reject(new Error('The wallet did not sign.'));
@@ -140,6 +145,3 @@ self.addEventListener('message', ({ data }: MessageEvent<ToWorker>) => {
       .finally(() => signatures.delete(id));
   }
 });
-
-// The download starts now, while the employer is still typing. A problem is only shown once the files are needed.
-getReadyToHide().catch(() => undefined);
