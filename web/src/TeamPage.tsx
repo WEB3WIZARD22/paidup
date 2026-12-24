@@ -5,7 +5,7 @@ import { Funding } from './Funding.tsx';
 import { ReviewTask } from './ReviewTask.tsx';
 import { findAgreement, saveAgreement, writeAgreement } from './agreement.ts';
 import { offerPay, removeWorker } from './chain.ts';
-import { hide, prepareEncryption } from './encryption.ts';
+import { gettingReady, hide, prepareEncryption } from './encryption.ts';
 import { type Fresh, WithPayPeriod } from './gates.tsx';
 import {
   MOST_TASKS,
@@ -15,7 +15,7 @@ import {
   checkWorker,
   sharesNote,
 } from './new-worker.ts';
-import { CopyLink, Field, Intro, TaskChip, useAsking } from './parts.tsx';
+import { CONFIRM, CopyLink, Field, Intro, TaskChip, useAsking } from './parts.tsx';
 import {
   type PayPeriod,
   TaskStatus,
@@ -254,7 +254,7 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
         const hiding = 'Hiding the pay in your browser. This takes about 20 seconds, or longer on a phone…';
         setStatus(hiding);
         const hidden = await hide(worker.pay, payPeriod, connection.account, (percent) => {
-          setStatus(percent < 100 ? `Getting the encryption ready, only the first time: ${String(percent)}%` : hiding);
+          setStatus(percent < 100 ? gettingReady(percent) : hiding);
         });
         const { text, fingerprint } = writeAgreement({ payPeriod, worker: worker.wallet, tasks: worker.tasks });
         // Saved before sending, so the words can never be lost once the offer is on the blockchain.
@@ -263,7 +263,7 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
             'Your browser has no space left to save this agreement, or does not allow it. Nothing was sent. Try another browser.',
           );
         }
-        setStatus('The pay is hidden. Your wallet will now ask you to confirm the offer.');
+        setStatus(`The pay is hidden. ${CONFIRM}`);
         const shares = worker.tasks.map(({ share }) => share);
         await offerPay(
           connection,

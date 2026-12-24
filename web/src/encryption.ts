@@ -91,13 +91,17 @@ function start<K extends Kind>(job: { kind: K } & Jobs[K]['ask'], sign?: Sign) {
   });
 }
 
+/** What to say while the encryption gets ready. Without this, a slow download looks like a broken button. */
+export const gettingReady = (percent: number) =>
+  `Getting the encryption ready, only the first time: ${String(percent)}%. Keep this page open. Your wallet opens by itself after this.`;
+
 /**
  * Hides an amount that `user` will send to `contract`. Nobody else can use it, and it works nowhere else.
- * `onProgress` hears how much of the encryption file has arrived, but only while it is still downloading.
+ * `onProgress` hears how far the encryption is, and 100 once it is ready.
  */
 export function hide(amount: bigint, contract: Address, user: Address, onProgress: (percent: number) => void) {
   onDownload = onProgress;
-  if (downloaded > 0 && downloaded < 100) onProgress(downloaded);
+  if (downloaded < 100) onProgress(downloaded);
   return start({ kind: 'hide', amount, contract, user });
 }
 

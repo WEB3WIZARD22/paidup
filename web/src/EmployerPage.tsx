@@ -13,7 +13,7 @@ import {
   firstPayday,
   paydayMoment,
 } from './new-pay-period.ts';
-import { Field, useAsking } from './parts.tsx';
+import { CONFIRM, Field, useAsking } from './parts.tsx';
 import { type PayPeriod, date, duration, moment, shorten, startBy, tasksToReview, verdict } from './pay-period.ts';
 import { whyNotClose } from './payday.ts';
 import type { Connection } from './use-wallet.ts';
@@ -211,7 +211,7 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
         Create pay period
       </button>
       <p role="status">
-        {progress.step === 'asking' && 'Your wallet will ask you to confirm. It costs a small fee in test BNB.'}
+        {progress.step === 'asking' && `${CONFIRM} It costs a small fee in test BNB.`}
         {progress.step === 'sent' && 'Sent. Waiting for the blockchain, usually a few seconds…'}
         {progress.step === 'done' && (
           <>

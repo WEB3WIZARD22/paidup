@@ -23,9 +23,10 @@ const publicClient = createPublicClient({
 
 async function startHiding() {
   const fheEncryptionKey = await getEncryptionFiles(zamaBscTestnet.fhevm.relayerUrl, bscTestnet.id, (percent) => {
-    answer({ downloaded: percent });
+    // The kit still has to start after the last byte, so 100 waits for that.
+    answer({ downloaded: Math.min(percent, 99) });
   });
-  return createFhevmEncryptClient({
+  const client = createFhevmEncryptClient({
     publicClient,
     chain: zamaBscTestnet,
     options: {
@@ -37,6 +38,9 @@ async function startHiding() {
       },
     },
   });
+  await client.ready;
+  answer({ downloaded: 100 });
+  return client;
 }
 
 let hiding: ReturnType<typeof startHiding> | undefined;
