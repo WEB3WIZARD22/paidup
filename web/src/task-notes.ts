@@ -1,6 +1,7 @@
 // What a worker and an employer tell each other about one task: the proof, or the reason it was sent back.
 import { type Address, type Hex, bytesToHex, isAddress, isAddressEqual } from 'viem';
 
+import { visibleText } from './visible-text.ts';
 import { findWords, fingerprintOf } from './words.ts';
 
 export type NoteKind = 'proof' | 'reason';
@@ -69,5 +70,5 @@ export function checkProof(typed: string): { links: string } | { problem: string
 }
 
 export function reasonProblem(typed: string) {
-  return typed.trim().length < 10 ? 'Say what is missing, so the worker knows what to fix.' : undefined;
+  return visibleText(typed).length < 10 ? 'Say what is missing, so the worker knows what to fix.' : undefined;
 }
