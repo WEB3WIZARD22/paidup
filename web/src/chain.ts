@@ -94,7 +94,14 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
           offerStatus: offer.status,
           agreement: offer.agreement,
           payBox: offer.pay,
-          tasks: tasks.map(({ share, status }) => ({ share, status })),
+          tasks: tasks.map(({ share, status, deadline, proof, reason, reply }) => ({
+            share,
+            status,
+            deadline: Number(deadline),
+            proof,
+            reason,
+            reply,
+          })),
           earned: Number(earned),
           collected: Number(collected),
           collectBy: Number(collectBy),
@@ -200,18 +207,60 @@ export async function declineOffer(connection: Connection, payPeriod: Address, o
   await answerOffer(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'decline' }), onSent);
 }
 
-const CHANGED_OFFER = [toFunctionSelector('OfferChanged()'), toFunctionSelector('NoOpenOffer()')];
+const answerOffer = (connection: Connection, payPeriod: Address, data: Hex, onSent: () => void) =>
+  explain(
+    send(connection, payPeriod, data, onSent),
+    ['OfferChanged()', 'NoOpenOffer()'],
+    'The employer just changed or removed this offer. Look at it again before you answer.',
+  );
 
-async function answerOffer(connection: Connection, payPeriod: Address, data: Hex, onSent: () => void) {
+/** Uses these simple words when the contract refuses for one of these reasons. */
+async function explain(sending: Promise<unknown>, refusals: string[], words: string) {
   try {
-    await send(connection, payPeriod, data, onSent);
+    await sending;
   } catch (error) {
     const reason = error instanceof BaseError ? error.walk((cause) => cause instanceof Error && 'data' in cause) : null;
-    if (reason && 'data' in reason && CHANGED_OFFER.some((name) => name === reason.data)) {
-      throw new PlainProblem('The employer just changed or removed this offer. Look at it again before you answer.');
+    if (reason && 'data' in reason && refusals.some((name) => toFunctionSelector(name) === reason.data)) {
+      throw new PlainProblem(words);
     }
     throw error;
   }
+}
+
+/** Puts the fingerprint of a worker's proof on the blockchain, which starts the employer's 3 days. */
+export async function submitProof(
+  connection: Connection,
+  payPeriod: Address,
+  task: number,
+  proof: Hex,
+  onSent: () => void,
+) {
+  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'submitProof', args: [BigInt(task), proof] });
+  await explain(
+    send(connection, payPeriod, data, onSent),
+    ['CannotSubmit()'],
+    'This proof was not sent. The time ran out, or you already sent proof in another tab.',
+  );
+}
+
+type TaskOf = { payPeriod: Address; worker: Address; task: number };
+
+const review = (sending: Promise<unknown>) =>
+  explain(
+    sending,
+    ['NotUnderReview()'],
+    'Your answer was not sent. The time to answer ran out, or this task was already answered in another tab.',
+  );
+
+export async function approveTask(connection: Connection, { payPeriod, worker, task }: TaskOf, onSent: () => void) {
+  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'approveTask', args: [worker, BigInt(task)] });
+  await review(send(connection, payPeriod, data, onSent));
+}
+
+export async function sendBack(connection: Connection, taskOf: TaskOf, reason: Hex, onSent: () => void) {
+  const args = [taskOf.worker, BigInt(taskOf.task), reason] as const;
+  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'objectToTask', args });
+  await review(send(connection, taskOf.payPeriod, data, onSent));
 }
 
 export async function removeWorker(connection: Connection, payPeriod: Address, worker: Address) {

@@ -19,6 +19,16 @@ export const PAIDUP_ABI = [
     type: 'function',
   },
   {
+    inputs: [
+      { internalType: 'address', name: 'worker', type: 'address' },
+      { internalType: 'uint256', name: 'taskId', type: 'uint256' },
+    ],
+    name: 'approveTask',
+    outputs: [],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
     inputs: [],
     name: 'badge',
     outputs: [
@@ -94,6 +104,17 @@ export const PAIDUP_ABI = [
     type: 'function',
   },
   {
+    inputs: [
+      { internalType: 'address', name: 'worker', type: 'address' },
+      { internalType: 'uint256', name: 'taskId', type: 'uint256' },
+      { internalType: 'bytes32', name: 'reason', type: 'bytes32' },
+    ],
+    name: 'objectToTask',
+    outputs: [],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
     inputs: [{ internalType: 'address', name: 'worker', type: 'address' }],
     name: 'offerOf',
     outputs: [
@@ -153,6 +174,16 @@ export const PAIDUP_ABI = [
     name: 'started',
     outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
     stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [
+      { internalType: 'uint256', name: 'taskId', type: 'uint256' },
+      { internalType: 'bytes32', name: 'proof', type: 'bytes32' },
+    ],
+    name: 'submitProof',
+    outputs: [],
+    stateMutability: 'nonpayable',
     type: 'function',
   },
   {

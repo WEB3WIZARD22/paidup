@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
-import { findAgreement, fingerprintOf, saveAgreement, writeAgreement } from '../src/agreement.ts';
+import { findAgreement, saveAgreement, writeAgreement } from '../src/agreement.ts';
 import { readDollars, writeDollars } from '../src/dollars.ts';
 import { type TaskDraft, type WorkerDraft, checkWorker, sharesNote } from '../src/new-worker.ts';
+import { fingerprintOf } from '../src/words.ts';
 
 const EMPLOYER = '0x7fB1e8F7221755d10AbB0404d6F0Eb13af939742';
 const NEUTRAL = '0x001eF9d31fC1448cdB97EE8F356bF890E511eA9e';

@@ -1,9 +1,21 @@
 // Turns what the contract says into words for the public page. Nothing here talks to the blockchain.
+import { zeroHash } from 'viem';
 
 export const Badge = { NotChecked: 0, NotEnoughMoney: 1, FullyFunded: 2 } as const;
 const ACCEPTED = 2;
+export const TaskStatus = { Open: 0, Submitted: 1, Objected: 2, Rejected: 4 } as const;
 
-export type Task = { share: number; status: number };
+export type Task = {
+  share: number;
+  status: number;
+  /** The last moment for whoever has to act now: the employer to review, or the worker to fix. */
+  deadline: number;
+  /** The fingerprints of the proof, and of the reason it was sent back. */
+  proof: `0x${string}`;
+  reason: `0x${string}`;
+  /** Not all zeros once the worker disagreed, also after the dispute is over. */
+  reply: `0x${string}`;
+};
 export type Worker = {
   address: string;
   offerStatus: number;
@@ -106,7 +118,7 @@ const taskLook = (status: number) => TASKS[status] ?? { words: 'unknown', tone: 
 export type Part = { share: number; words: string; tone: Tone };
 
 /** A worker's tasks, with the ones that stand at the same point added together. */
-export function progress(tasks: Task[]): Part[] {
+export function progress(tasks: Pick<Task, 'share' | 'status'>[]): Part[] {
   const parts = new Map<string, Part>();
   for (const { share, status } of tasks) {
     const { words, tone } = taskLook(status);
@@ -115,6 +127,10 @@ export function progress(tasks: Task[]): Part[] {
   }
   return [...parts.values()];
 }
+
+/** How many tasks wait for the employer to look at the proof. */
+export const tasksToReview = ({ workers }: Pick<PayPeriod, 'workers'>) =>
+  workers.flatMap(({ tasks }) => tasks).filter(({ status }) => status === TaskStatus.Submitted).length;
 
 export function workerStatus(worker: Worker, started: boolean) {
   if (worker.offerStatus !== ACCEPTED) return worker.offerStatus === 3 ? 'Declined the offer' : 'Has not accepted yet';
@@ -159,4 +175,11 @@ export function steps(period: PayPeriod): Step[] {
     done: closed,
   });
   return list;
+}
+
+/** Says why a task that was not approved earns nothing. */
+export function whyNotPaid({ proof, reply }: Pick<Task, 'proof' | 'reply'>) {
+  if (proof === zeroHash) return 'No proof was sent before payday, so this task is not paid.';
+  if (reply !== zeroHash) return 'You disagreed, and the neutral person did not approve this task, so it is not paid.';
+  return 'The time ran out after this was sent back, so this task is not paid.';
 }
