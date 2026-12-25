@@ -208,15 +208,21 @@ export async function declineOffer(connection: Connection, payPeriod: Address, o
   await answerOffer(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'decline' }), onSent);
 }
 
-const CHANGED_OFFER = [toFunctionSelector('OfferChanged()'), toFunctionSelector('NoOpenOffer()')];
+const answerOffer = (connection: Connection, payPeriod: Address, data: Hex, onSent: () => void) =>
+  explain(
+    send(connection, payPeriod, data, onSent),
+    ['OfferChanged()', 'NoOpenOffer()'],
+    'The employer just changed or removed this offer. Look at it again before you answer.',
+  );
 
-async function answerOffer(connection: Connection, payPeriod: Address, data: Hex, onSent: () => void) {
+/** Uses these simple words when the contract refuses for one of these reasons. */
+async function explain(sending: Promise<unknown>, refusals: string[], words: string) {
   try {
-    await send(connection, payPeriod, data, onSent);
+    await sending;
   } catch (error) {
     const reason = error instanceof BaseError ? error.walk((cause) => cause instanceof Error && 'data' in cause) : null;
-    if (reason && 'data' in reason && CHANGED_OFFER.some((name) => name === reason.data)) {
-      throw new PlainProblem('The employer just changed or removed this offer. Look at it again before you answer.');
+    if (reason && 'data' in reason && refusals.some((name) => toFunctionSelector(name) === reason.data)) {
+      throw new PlainProblem(words);
     }
     throw error;
   }
@@ -231,7 +237,11 @@ export async function submitProof(
   onSent: () => void,
 ) {
   const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'submitProof', args: [BigInt(task), proof] });
-  await send(connection, payPeriod, data, onSent);
+  await explain(
+    send(connection, payPeriod, data, onSent),
+    ['CannotSubmit()'],
+    'This proof was not sent. The time ran out, or you already sent proof in another tab.',
+  );
 }
 
 /** The contract wants a fingerprint of a reply. Nobody has to judge it, so it is always the same. */
@@ -240,20 +250,31 @@ const DISAGREE = fingerprintOf('The worker disagrees.');
 /** Ends the discussion about a task that was sent back. After 3 days the contract splits its pay in half. */
 export async function disputeTask(connection: Connection, payPeriod: Address, task: number, onSent: () => void) {
   const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'disputeTask', args: [BigInt(task), DISAGREE] });
-  await send(connection, payPeriod, data, onSent);
+  await explain(
+    send(connection, payPeriod, data, onSent),
+    ['CannotDispute()'],
+    'Your answer was not sent. The time ran out, or you already answered in another tab.',
+  );
 }
 
 type TaskOf = { payPeriod: Address; worker: Address; task: number };
 
+const review = (sending: Promise<unknown>) =>
+  explain(
+    sending,
+    ['NotUnderReview()'],
+    'Your answer was not sent. The time to answer ran out, or this task was already answered in another tab.',
+  );
+
 export async function approveTask(connection: Connection, { payPeriod, worker, task }: TaskOf, onSent: () => void) {
   const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'approveTask', args: [worker, BigInt(task)] });
-  await send(connection, payPeriod, data, onSent);
+  await review(send(connection, payPeriod, data, onSent));
 }
 
 export async function sendBack(connection: Connection, taskOf: TaskOf, reason: Hex, onSent: () => void) {
   const args = [taskOf.worker, BigInt(taskOf.task), reason] as const;
   const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'objectToTask', args });
-  await send(connection, taskOf.payPeriod, data, onSent);
+  await review(send(connection, taskOf.payPeriod, data, onSent));
 }
 
 export async function removeWorker(connection: Connection, payPeriod: Address, worker: Address) {

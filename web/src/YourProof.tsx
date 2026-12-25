@@ -3,7 +3,7 @@ import type { Address } from 'viem';
 
 import { disputeTask, submitProof } from './chain.ts';
 import { CopyLink, Field, ProofLinks, useSending } from './parts.tsx';
-import { type PayPeriod, TaskStatus, type Worker, decider, moment, shorten } from './pay-period.ts';
+import { type PayPeriod, TaskStatus, type Worker, decider, moment, shorten, whyNotPaid } from './pay-period.ts';
 import { checkProof, findNote, isUnclear, writeNote } from './task-notes.ts';
 import { PlainProblem, type Connection } from './use-wallet.ts';
 import { findWords, keepWords, privateLink } from './words.ts';
@@ -50,6 +50,7 @@ export function YourProof({ period, worker, index, connection, refresh }: Props)
           <p>Send new proof or disagree before {moment(deadline)}. After that, this task is not paid.</p>
         </>
       )}
+      {status === TaskStatus.Rejected && <p>{whyNotPaid(worker.tasks[index])}</p>}
       {(status === TaskStatus.Open || status === TaskStatus.Objected) && (
         // New proof after an objection starts with an empty form.
         <ProofForm key={status} place={place} connection={connection} refresh={refresh} />
