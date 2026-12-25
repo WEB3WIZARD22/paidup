@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { checkProof, readNote, reasonProblem, webLink, writeNote } from '../src/task-notes.ts';
+import { checkProof, findNote, isUnclear, readNote, reasonProblem, webLink, writeNote } from '../src/task-notes.ts';
+import { fingerprintOf, rememberWords } from '../src/words.ts';
 
 const place = {
   payPeriod: '0x09dBa47Ef244524D2769e0F91e820750Ec60474a',
@@ -33,6 +34,52 @@ void describe('a note about a task', () => {
     for (const odd of ['', 'null', '[]', '{}', '{"kind":"proof","task":1,"worker":5}']) {
       assert.equal(readNote(odd, 'proof', place), undefined);
     }
+  });
+});
+
+void describe('a note that hides something', () => {
+  const write = (kind: 'proof' | 'reason', words: string) => writeNote(kind, place, words).text;
+  const proof = write('proof', 'https://example.com/a');
+  const change = (part: Record<string, unknown>) => JSON.stringify({ ...(JSON.parse(proof) as object), ...part });
+
+  void it('is refused, because the other side would never see it', () => {
+    const odd = {
+      'an extra part': change({ secret: 'You owe me a bonus.' }),
+      'words in the random part': change({ random: 'You owe me a bonus.' }),
+      'another version': change({ version: 'You owe me a bonus.' }),
+      'the same part twice': proof.replace('"words":', '"words":"You owe me a bonus.","words":'),
+      'another order': proof.replace('{"version":1,', '{').replace(/}$/, ',"version":1}'),
+      spaces: proof.replace('{', '{   '),
+      'words that are not links': write('proof', 'You owe me a bonus.'),
+      'a link that is not checked': write('proof', 'javascript:alert(1)'),
+      'no words': write('proof', ''),
+    };
+    for (const [name, text] of Object.entries(odd)) assert.equal(readNote(text, 'proof', place), undefined, name);
+
+    const secret = 'It is not finished.' + '\u{E0041}\u{E0042}\u{E0043}';
+    for (const reason of [secret, 'It is \u202Enot finished.', '\u200B'.repeat(12), '']) {
+      assert.equal(readNote(write('reason', reason), 'reason', place), undefined, JSON.stringify(reason));
+    }
+    assert.match(reasonProblem(secret) ?? '', /hidden characters/);
+  });
+
+  void it('can still be read when our own forms wrote it', () => {
+    const checked = checkProof('example.com/ä?q=1 \n HTTPS://Example.com');
+    assert.ok('links' in checked);
+    assert.equal(readNote(write('proof', checked.links), 'proof', place), checked.links);
+    for (const reason of ['The third AMA\nlasted only 12 minutes.', 'گزارش سوم کامل نیست', 'Not done yet 👩🏽‍💻']) {
+      assert.equal(readNote(write('reason', reason), 'reason', place), reason);
+    }
+  });
+
+  void it('is not mistaken for a note that this browser does not have', () => {
+    const hidden = change({ secret: 'You owe me a bonus.' });
+    assert.equal(isUnclear(fingerprintOf(hidden), 'proof', place), false);
+    rememberWords(hidden);
+    assert.equal(findNote(fingerprintOf(hidden), 'proof', place), undefined);
+    assert.equal(isUnclear(fingerprintOf(hidden), 'proof', place), true);
+    rememberWords(proof);
+    assert.equal(isUnclear(fingerprintOf(proof), 'proof', place), false);
   });
 });
 
