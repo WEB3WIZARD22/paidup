@@ -4,7 +4,7 @@ import type { Address } from 'viem';
 import { disputeTask, submitProof } from './chain.ts';
 import { CopyLink, Field, ProofLinks, useSending } from './parts.tsx';
 import { type PayPeriod, TaskStatus, type Worker, decider, moment, shorten } from './pay-period.ts';
-import { checkProof, findNote, writeNote } from './task-notes.ts';
+import { checkProof, findNote, isUnclear, writeNote } from './task-notes.ts';
 import { PlainProblem, type Connection } from './use-wallet.ts';
 import { findWords, keepWords, privateLink } from './words.ts';
 
@@ -42,7 +42,10 @@ export function YourProof({ period, worker, index, connection, refresh }: Props)
         <>
           <p className="sent-back">
             <strong>Why it was sent back: </strong>
-            {findNote(reason, 'reason', place) ?? 'Ask your employer for the newest private link to read the reason.'}
+            {findNote(reason, 'reason', place) ??
+              (isUnclear(reason, 'reason', place)
+                ? 'This page cannot show you all of the reason. Ask your employer to tell you what is missing.'
+                : 'Ask your employer for the newest private link to read the reason.')}
           </p>
           <p>Send new proof or disagree before {moment(deadline)}. After that, this task is not paid.</p>
         </>

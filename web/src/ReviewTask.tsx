@@ -4,7 +4,7 @@ import type { Address } from 'viem';
 import { approveTask, sendBack } from './chain.ts';
 import { Field, ProofLinks, useSending } from './parts.tsx';
 import { type PayPeriod, TaskStatus, type Worker, decider, moment, shorten } from './pay-period.ts';
-import { LONGEST_REASON, findNote, reasonProblem, writeNote } from './task-notes.ts';
+import { LONGEST_REASON, findNote, isUnclear, reasonProblem, writeNote } from './task-notes.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
 import { keepWords } from './words.ts';
 
@@ -52,7 +52,12 @@ export function ReviewTask({ period, worker, index, doneWhen, connection, refres
     <div className="review">
       {status === TaskStatus.Submitted && (
         <>
-          {words === undefined ? (
+          {isUnclear(proof, 'proof', place) ? (
+            <p className="warning">
+              <strong>This page cannot show you all of this proof.</strong> It belongs to another task, or something is
+              hidden in it. Do not approve it. Send it back and ask for new proof.
+            </p>
+          ) : words === undefined ? (
             <p>
               <strong>Proof is sent, but this browser does not have it.</strong> Ask the worker for their proof link and
               open it here.
