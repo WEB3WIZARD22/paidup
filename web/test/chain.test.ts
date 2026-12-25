@@ -5,6 +5,8 @@ import { type Address, type EIP1193Provider, type Hex, decodeFunctionData, toFun
 import {
   acceptOffer,
   approveTask,
+  closePayPeriod,
+  collectPay,
   declineOffer,
   disputeTask,
   removeWorker,
@@ -241,6 +243,27 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     assert.match(await wordsAfter(prove()), /proof was not sent.*time ran out.*another tab/);
     story.trialFails = toFunctionSelector('CannotDispute()');
     assert.match(await wordsAfter(disagree()), /answer was not sent.*time ran out.*another tab/);
+    assert.equal(asked, undefined);
+  });
+
+  const collect = () => collectPay(connection, PAY_PERIOD, () => undefined);
+  const close = () => closePayPeriod(connection, PAY_PERIOD, () => undefined);
+
+  void it('collects and closes in exactly this pay period', async () => {
+    await collect();
+    assert.equal(whatWasSent().functionName, 'collect');
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+    await close();
+    assert.equal(whatWasSent().functionName, 'close');
+    assert.equal(asked.to.toLowerCase(), PAY_PERIOD);
+  });
+
+  void it('says so when another tab already collected or closed', async () => {
+    story.trialFails = toFunctionSelector('NothingToCollect()');
+    assert.match(await wordsAfter(collect()), /nothing to collect now/);
+    story.trialFails = toFunctionSelector('AlreadyClosed()');
+    assert.match(await wordsAfter(collect()), /nothing to collect now/);
+    assert.match(await wordsAfter(close()), /already closed/);
     assert.equal(asked, undefined);
   });
 });

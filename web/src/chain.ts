@@ -332,12 +332,20 @@ export async function unlockPay(connection: Connection, payPeriod: Address, onSe
 
 /** Pays the worker everything they earned and did not collect yet. The amount stays hidden. */
 export async function collectPay(connection: Connection, payPeriod: Address, onSent: () => void) {
-  await send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'collect' }), onSent);
+  await explain(
+    send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'collect' }), onSent),
+    ['NothingToCollect()', 'AlreadyClosed()'],
+    'There is nothing to collect now. You already collected it, or the pay period is closed.',
+  );
 }
 
 /** Ends the pay period, and sends what is left back to the employer. */
 export async function closePayPeriod(connection: Connection, payPeriod: Address, onSent: () => void) {
-  await send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'close' }), onSent);
+  await explain(
+    send(connection, payPeriod, encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'close' }), onSent),
+    ['AlreadyClosed()'],
+    'You already closed this pay period. Open the page again to see it.',
+  );
 }
 
 /** Compares the hidden numbers, and returns the box with the answer. */
