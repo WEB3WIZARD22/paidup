@@ -44,7 +44,7 @@
     "full:testnet": "hardhat run scripts/full-run.ts --network bscTestnet",
     "lint": "npm run lint:ts && npm run prettier:check",
     "lint:ts": "eslint .",
-    "publish:web": "npm run build --prefix web && hardhat run scripts/copy-encryption-file.ts && npx --yes wrangler@4.177.0 deploy --config web/wrangler.jsonc",
+    "publish:web": "npm run build --prefix web && hardhat run scripts/copy-encryption-file.ts && npx --yes wrangler@4.177.0 pages deploy web/dist --project-name paidup-web --branch main",
     "prettier:check": "prettier --check \"**/*.{js,json,md,ts,yml}\"",
     "prettier:write": "prettier --write \"**/*.{js,json,md,ts,yml}\"",
     "test": "hardhat test",

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
 import { bscTestnet } from '@fhevm/sdk/chains';
@@ -57,5 +57,7 @@ void describe('the hosting settings', () => {
     );
     // 200 keeps the address in the browser. Any other number would send people to the home page.
     for (const [, target, status] of opened) assert.deepEqual([target, status], ['/', '200']);
+    // Without this page, Cloudflare gives the home page in place of a missing file, and browsers keep that for a year.
+    assert.ok(existsSync(new URL('public/404.html', web)));
   });
 });
