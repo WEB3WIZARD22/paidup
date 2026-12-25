@@ -57,8 +57,10 @@ export function webLink(line: string): string | undefined {
   const typed = line.trim();
   const full = /^[a-z][a-z\d+.-]*:/i.test(typed) ? typed : `https://${typed}`;
   if (/\s/.test(typed) || !URL.canParse(full)) return undefined;
-  const { protocol, hostname, username, href } = new URL(full);
-  if (!['http:', 'https:'].includes(protocol) || username !== '' || !hostname.includes('.')) return undefined;
+  const { protocol, hostname, username, password, href } = new URL(full);
+  if (!['http:', 'https:'].includes(protocol) || !hostname.includes('.')) return undefined;
+  // In https://example.com@evil.example/ everything before the @ is only a name, so the link looks like another website.
+  if (username !== '' || password !== '') return undefined;
   return href.length <= LONGEST_LINK ? href : undefined;
 }
 
@@ -81,15 +83,29 @@ export function checkProof(typed: string): { links: string } | { problem: string
   return { links: links.join('\n') };
 }
 
+/** Chinese, Japanese and Korean say in one character what takes a few letters in other languages. */
+const sizeOf = (words: string) =>
+  words.replace(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu, 'abc').length;
+
 export function reasonProblem(typed: string) {
-  if (visibleText(typed).length < 10) return 'Say what is missing, so the worker knows what to fix.';
+  if (sizeOf(visibleText(typed)) < 10) return 'Say what is missing, so the worker knows what to fix.';
   if (hidesSomething(typed)) return 'Your reason has hidden characters in it. Type it yourself instead of pasting it.';
   return undefined;
+}
+
+/** Some browsers write | in a link, and others write %7C. Both mean the same, and the page shows all of it either way. */
+export function sameLinks(one: string, other: string) {
+  // Only codes for visible ASCII characters. Browsers agree about all the others.
+  const plain = (links: string) =>
+    links
+      .replace(/%[\da-f]{2}/gi, (code) => code.toUpperCase())
+      .replace(/%(?:2[1-9A-F]|[3-6][\dA-F]|7[\dA-E])/g, (code) => String.fromCharCode(parseInt(code.slice(1), 16)));
+  return plain(one) === plain(other);
 }
 
 /** Whether our own forms accept these words. Other words were made some other way. */
 function couldBeTyped(kind: NoteKind, words: string) {
   if (kind === 'reason') return reasonProblem(words) === undefined;
   const checked = checkProof(words);
-  return 'links' in checked && checked.links === words;
+  return 'links' in checked && sameLinks(checked.links, words);
 }
