@@ -71,7 +71,7 @@ export function PublicPage({ address }: { address: Address }) {
       <div className="wrap columns">
         <div className="stack">
           <Work period={period} />
-          <EmployerHistory employer={period.employer} />
+          <EmployerHistory period={period} />
         </div>
         <Progress period={period} />
       </div>
