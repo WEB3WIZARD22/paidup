@@ -14,6 +14,7 @@ import { Intro, TaskChip, useAsking, useSending } from './parts.tsx';
 import { type PayPeriod, type Worker, duration, moment, shorten, verdict } from './pay-period.ts';
 import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
+import { readableReasons } from './worker-link.ts';
 import { findWords } from './words.ts';
 import { standing, whyNotAccept } from './your-offer.ts';
 
@@ -126,9 +127,7 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
             {tasks ? (
               <Agreement tasks={tasks} worker={worker} period={period} connection={connection} refresh={refresh} />
             ) : (
-              <p className="warning" role="alert">
-                {missingWords(unclear, madeFor)}
-              </p>
+              <NoAgreement worker={worker} payPeriod={period.address} unclear={unclear} madeFor={madeFor} />
             )}
           </section>
           <EmployerHistory period={period} />
@@ -162,6 +161,37 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
           <Rules period={period} />
         </aside>
       </div>
+    </>
+  );
+}
+
+type NoAgreementProps = { worker: Worker; payPeriod: string; unclear: boolean; madeFor: Address | undefined };
+
+/** An employer who answers on a second device sends a link with only the reason, so that can be all there is here. */
+function NoAgreement({ worker, payPeriod, unclear, madeFor }: NoAgreementProps) {
+  const reasons = unclear || madeFor ? [] : readableReasons(worker, payPeriod);
+  if (reasons.length === 0) {
+    return (
+      <p className="warning" role="alert">
+        {missingWords(unclear, madeFor)}
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="warning" role="alert">
+        Your agreement is not on this device yet. Open the first private link your employer sent you here too. Then you
+        can answer.
+      </p>
+      {reasons.map(({ task, words, deadline }) => (
+        <div key={task} className="your-proof">
+          <p className="sent-back">
+            <strong>Why task {task + 1} was sent back: </strong>
+            {words}
+          </p>
+          <p>Answer before {moment(deadline)}. After that, this task is not paid.</p>
+        </div>
+      ))}
     </>
   );
 }
