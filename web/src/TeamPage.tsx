@@ -2,7 +2,8 @@ import { type SubmitEvent, useEffect, useState } from 'react';
 import { type Address, isAddressEqual } from 'viem';
 
 import { Funding } from './Funding.tsx';
-import { findAgreement, privateLink, saveAgreement, writeAgreement } from './agreement.ts';
+import { ReviewTask } from './ReviewTask.tsx';
+import { findAgreement, saveAgreement, writeAgreement } from './agreement.ts';
 import { offerPay, removeWorker } from './chain.ts';
 import { hide, prepareEncryption } from './encryption.ts';
 import { type Fresh, WithPayPeriod } from './gates.tsx';
@@ -14,17 +15,22 @@ import {
   checkWorker,
   sharesNote,
 } from './new-worker.ts';
-import { Field, Intro, useAsking } from './parts.tsx';
+import { CopyLink, Field, Intro, TaskChip, useAsking } from './parts.tsx';
 import { type PayPeriod, type Worker, duration, moment, shorten, verdict, workerStatus } from './pay-period.ts';
+import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
+import { textsForWorker } from './worker-link.ts';
+import { privateLink } from './words.ts';
 
 /** Where an employer builds the team of one pay period. */
 export function TeamPage({ address, connection }: { address: Address; connection: Connection }) {
+  // A worker's proof arrives in the link they send.
+  const texts = useLinkWords();
   return (
     <WithPayPeriod address={address}>
       {(fresh) =>
         isAddressEqual(fresh.period.employer as Address, connection.account) ? (
-          <Team {...fresh} connection={connection} />
+          <Team {...fresh} texts={texts} connection={connection} />
         ) : (
           <Intro
             title="Another wallet’s team"
@@ -38,7 +44,10 @@ export function TeamPage({ address, connection }: { address: Address; connection
   );
 }
 
-function Team({ period, stale, connection, refresh }: Fresh & { connection: Connection }) {
+type TeamProps = Fresh & { texts: string[]; connection: Connection };
+
+function Team({ period, stale, texts, connection, refresh }: TeamProps) {
+  useSavedWords(texts, period);
   const { look, title, meaning } = verdict(period);
   const canChange = !period.started && period.now < period.payday;
   return (
@@ -103,6 +112,7 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
   const { asking, problem, ask } = useAsking();
   const agreement = findAgreement(worker.agreement);
   const name = agreement?.name ?? shorten(worker.address);
+  const texts = textsForWorker(worker);
   return (
     <li>
       <span>
@@ -113,7 +123,13 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
         </span>
       </span>
       <span>Pay hidden</span>
-      {agreement && <CopyLink name={name} link={privateLink(window.location.origin, period.address, agreement.text)} />}
+      {texts.length > 0 && (
+        <CopyLink
+          label="Copy private link"
+          name={name}
+          link={privateLink(`${window.location.origin}/work/${period.address}`, texts)}
+        />
+      )}
       {canChange && (
         <button
           type="button"
@@ -130,24 +146,43 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
           {asking ? 'Removing…' : 'Remove'}
         </button>
       )}
-      <details>
+      <details open={period.started}>
         <summary>{worker.tasks.length === 1 ? '1 task' : `${String(worker.tasks.length)} tasks`}</summary>
-        {agreement ? (
-          <ol>
-            {agreement.tasks.map(({ task, doneWhen, proof, share }, index) => (
-              <li key={index}>
-                <strong>
-                  {task}, {share}% of the pay
-                </strong>
-                <span className="note">
-                  Done when: {doneWhen}. Proof: {proof}.
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : (
+        {!agreement && (
           <p className="note">The words of this agreement are not in this browser. Open the one you wrote them in.</p>
         )}
+        <ol>
+          {worker.tasks.map(({ share, status, proof }, index) => {
+            const agreed = agreement?.tasks[index];
+            return (
+              <li key={index}>
+                <strong>
+                  {agreed?.task ?? `Task ${String(index + 1)}`}, {share}% of the pay
+                </strong>
+                {agreed && (
+                  <span className="note">
+                    Done when: {agreed.doneWhen}. Proof: {agreed.proof}.
+                  </span>
+                )}
+                {period.started && (
+                  <>
+                    <TaskChip share={share} status={status} />
+                    {/* New proof starts a new review, without the messages about the last one. */}
+                    <ReviewTask
+                      key={proof}
+                      period={period}
+                      worker={worker}
+                      index={index}
+                      doneWhen={agreed?.doneWhen}
+                      connection={connection}
+                      refresh={refresh}
+                    />
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ol>
       </details>
       {problem && (
         <p className="problem" role="alert">
@@ -155,42 +190,6 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
         </p>
       )}
     </li>
-  );
-}
-
-/** The employer sends this link to the worker themselves. It has the words of the agreement, but not the pay. */
-function CopyLink({ name, link }: { name: string; link: string }) {
-  const [copied, setCopied] = useState<boolean>();
-  // Some browsers have no clipboard at all. Inside an async function that counts as not copied, instead of doing nothing.
-  const copy = async () => {
-    await navigator.clipboard.writeText(link);
-  };
-  return (
-    <>
-      <button
-        type="button"
-        className="plain"
-        aria-label={`Copy the private link for ${name}`}
-        onClick={() => {
-          copy().then(
-            () => {
-              setCopied(true);
-            },
-            () => {
-              setCopied(false);
-            },
-          );
-        }}
-      >
-        {copied ? 'Link copied' : 'Copy private link'}
-      </button>
-      {copied === false && (
-        <label className="link-to-copy">
-          Your browser did not copy it. Copy this link yourself:
-          <input readOnly value={link} />
-        </label>
-      )}
-    </>
   );
 }
 

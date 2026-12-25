@@ -1,7 +1,8 @@
 // The work agreement: what a worker must do, and which part of the pay each task is worth.
 // Only its fingerprint goes on the blockchain. The words stay in the employer's browser and in the worker's private link.
-import { type Address, type Hex, bytesToHex, isAddress, isAddressEqual, keccak256, stringToBytes } from 'viem';
+import { type Address, type Hex, bytesToHex, isAddress, isAddressEqual } from 'viem';
 
+import { fingerprintOf } from './words.ts';
 import { hidesSomething, visibleText } from './visible-text.ts';
 
 export type AgreedTask = { task: string; doneWhen: string; proof: string; share: number };
@@ -27,8 +28,6 @@ export function writeAgreement(agreement: Agreement) {
   return { text, fingerprint: fingerprintOf(text) };
 }
 
-export const fingerprintOf = (text: string) => keccak256(stringToBytes(text));
-
 const place = (fingerprint: Hex) => `paidup-agreement-${fingerprint}`;
 
 /** Saves the agreement, and says whether that worked. The browser can be full, or not allow it. */
@@ -48,25 +47,6 @@ export function findAgreement(fingerprint: Hex): { name?: string; text: string; 
     if (fingerprintOf(saved.text) !== fingerprint) return undefined;
     const { tasks } = JSON.parse(saved.text) as Agreement;
     return { name: saved.name === '' ? undefined : saved.name, text: saved.text, tasks };
-  } catch {
-    return undefined;
-  }
-}
-
-/** The worker's link. Browsers never send the part after the # to a server, so only people with the link can read it. */
-export function privateLink(website: string, payPeriod: string, text: string) {
-  const letters = Array.from(new TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join('');
-  const words = btoa(letters).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-  return `${website}/work/${payPeriod}#${words}`;
-}
-
-/** The agreement's text from the part of a link after the #, or `undefined` if there is none or it is damaged. */
-export function textInLink(hash: string): string | undefined {
-  const words = hash.replace(/^#/, '');
-  if (words === '') return undefined;
-  try {
-    const letters = atob(words.replaceAll('-', '+').replaceAll('_', '/'));
-    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(letters, (letter) => letter.charCodeAt(0)));
   } catch {
     return undefined;
   }

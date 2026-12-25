@@ -13,7 +13,7 @@ import {
   paydayMoment,
 } from './new-pay-period.ts';
 import { Field, useAsking } from './parts.tsx';
-import { type PayPeriod, date, duration, moment, shorten, verdict } from './pay-period.ts';
+import { type PayPeriod, date, duration, moment, shorten, tasksToReview, verdict } from './pay-period.ts';
 import type { Connection } from './use-wallet.ts';
 
 const DAY = 24 * 60 * 60;
@@ -94,11 +94,7 @@ function PayPeriods({ list, refresh }: { list: List; refresh: () => Promise<void
           <li key={period.address}>
             <span>
               <strong>Payday {date(period.payday)}</strong>
-              <span className="note">
-                {period.workers.length === 0
-                  ? 'No workers yet'
-                  : `${String(period.acceptedCount)} of ${String(period.workers.length)} workers accepted`}
-              </span>
+              <span className="note">{teamNews(period)}</span>
             </span>
             <span className={`badge ${look}`}>{period.closed ? 'Finished' : title}</span>
             <a href={`/employer/${period.address}`}>Open team</a>
@@ -107,6 +103,15 @@ function PayPeriods({ list, refresh }: { list: List; refresh: () => Promise<void
       })}
     </ul>
   );
+}
+
+function teamNews(period: PayPeriod) {
+  const { acceptedCount, workers } = period;
+  const waiting = tasksToReview(period);
+  if (waiting > 0)
+    return waiting === 1 ? '1 task waits for your answer' : `${String(waiting)} tasks wait for your answer`;
+  if (workers.length === 0) return 'No workers yet';
+  return `${String(acceptedCount)} of ${String(workers.length)} workers accepted`;
 }
 
 type Progress = { step: 'idle' } | { step: 'asking' } | { step: 'sent' } | { step: 'done'; address: Address };
