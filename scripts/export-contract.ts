@@ -17,6 +17,7 @@ const PAIDUP_USES = [
   'collectedBasisPoints',
   'collectionTime',
   'decline',
+  'disputeTask',
   'earnedBasisPoints',
   'employer',
   'funded',

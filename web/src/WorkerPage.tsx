@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type Address, type Hex, isAddressEqual } from 'viem';
 
+import { EmployerHistory } from './EmployerHistory.tsx';
 import { YourProof } from './YourProof.tsx';
 import { HiddenAmount, Logo } from './art.tsx';
 import { type AgreedTask, findAgreement, offeredTasks, readAgreement } from './agreement.ts';
@@ -9,9 +10,10 @@ import { writeDollars } from './dollars.ts';
 import { open } from './encryption.ts';
 import { type Fresh, WithPayPeriod, WithWallet } from './gates.tsx';
 import { Intro, TaskChip, useAsking, useSending } from './parts.tsx';
-import { type PayPeriod, type Worker, duration, moment, shorten, verdict } from './pay-period.ts';
+import { type PayPeriod, type Worker, decider, duration, moment, shorten, verdict } from './pay-period.ts';
 import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
+import { readableReasons } from './worker-link.ts';
 import { findWords } from './words.ts';
 import { standing, whyNotAccept } from './your-offer.ts';
 
@@ -119,11 +121,10 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
             {tasks ? (
               <Agreement tasks={tasks} worker={worker} period={period} connection={connection} refresh={refresh} />
             ) : (
-              <p className="warning" role="alert">
-                {missingWords(unclear, madeFor)}
-              </p>
+              <NoAgreement worker={worker} payPeriod={period.address} unclear={unclear} madeFor={madeFor} />
             )}
           </section>
+          <EmployerHistory period={period} />
         </div>
         <aside>
           {canAnswer && (
@@ -144,6 +145,37 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
           <Rules period={period} />
         </aside>
       </div>
+    </>
+  );
+}
+
+type NoAgreementProps = { worker: Worker; payPeriod: string; unclear: boolean; madeFor: Address | undefined };
+
+/** An employer who answers on a second device sends a link with only the reason, so that can be all there is here. */
+function NoAgreement({ worker, payPeriod, unclear, madeFor }: NoAgreementProps) {
+  const reasons = unclear || madeFor ? [] : readableReasons(worker, payPeriod);
+  if (reasons.length === 0) {
+    return (
+      <p className="warning" role="alert">
+        {missingWords(unclear, madeFor)}
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="warning" role="alert">
+        Your agreement is not on this device yet. Open the first private link your employer sent you here too. Then you
+        can answer.
+      </p>
+      {reasons.map(({ task, words, deadline }) => (
+        <div key={task} className="your-proof">
+          <p className="sent-back">
+            <strong>Why task {task + 1} was sent back: </strong>
+            {words}
+          </p>
+          <p>Answer before {moment(deadline)}. After that, this task is not paid.</p>
+        </div>
+      ))}
     </>
   );
 }
@@ -278,6 +310,7 @@ type AnswerProps = {
 function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerProps) {
   const { asking, problem, status, send } = useSending(refresh);
   const payPeriod = period.address as Address;
+  const judge = decider(period);
   const notYet = whyNotAccept(seenPay, tasks !== undefined);
 
   const answer = (work: (onSent: () => void) => Promise<void>) => {
@@ -290,6 +323,12 @@ function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerP
     <section className="panel answer">
       <h2>Your answer</h2>
       <p>If you accept, nobody can change your pay or your tasks without asking you again.</p>
+      {judge && (
+        <p className="warning">
+          The employer chose {shorten(judge)} to decide when you disagree. They may know each other, so only accept if
+          you trust that person.
+        </p>
+      )}
       <button
         type="button"
         className="main-button"
@@ -322,6 +361,7 @@ function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerP
 }
 
 function Rules({ period }: { period: PayPeriod }) {
+  const judge = decider(period);
   return (
     <dl className="rules">
       <dt>Payday</dt>
@@ -330,8 +370,8 @@ function Rules({ period }: { period: PayPeriod }) {
       <dd>{duration(period.collectionTime)}</dd>
       <dt>If the employer does not reply to your proof in 3 days</dt>
       <dd>That task is approved</dd>
-      <dt>If you and the employer disagree</dt>
-      <dd>{shorten(period.neutralPerson)} decides about that task only</dd>
+      <dt>If you and the employer cannot agree about a task</dt>
+      <dd>{judge ? `${shorten(judge)} decides about that task` : 'You get half of its pay'}</dd>
     </dl>
   );
 }

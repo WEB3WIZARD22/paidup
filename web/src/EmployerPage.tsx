@@ -117,7 +117,7 @@ function teamNews(period: PayPeriod) {
 type Progress = { step: 'idle' } | { step: 'asking' } | { step: 'sent' } | { step: 'done'; address: Address };
 
 function CreateForm({ connection, onCreated }: { connection: Connection; onCreated: () => Promise<void> }) {
-  const [draft, setDraft] = useState<Draft>({ payday: '', collectionDays: 28, neutralPerson: '' });
+  const [draft, setDraft] = useState<Draft>({ payday: '', collectionDays: 28 });
   const [problems, setProblems] = useState<Problems>({});
   const [progress, setProgress] = useState<Progress>({ step: 'idle' });
   const { asking, problem, ask } = useAsking();
@@ -130,7 +130,7 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    const checked = checkDraft(draft, connection.account, Math.floor(Date.now() / 1000));
+    const checked = checkDraft(draft, Math.floor(Date.now() / 1000));
     setProblems(checked.problems);
     const { settings } = checked;
     if (!settings) return;
@@ -199,26 +199,7 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
           ))}
         </select>
       </Field>
-      <Field
-        id="neutral"
-        label="Neutral person’s wallet"
-        problem={problems.neutralPerson}
-        note="Someone both sides trust. They settle one disputed task at a time, and never see pay."
-      >
-        <input
-          id="neutral"
-          placeholder="0x"
-          autoComplete="off"
-          spellCheck={false}
-          value={draft.neutralPerson}
-          disabled={asking}
-          aria-invalid={problems.neutralPerson !== undefined}
-          aria-describedby="neutral-note"
-          onChange={(event) => {
-            change({ neutralPerson: event.target.value });
-          }}
-        />
-      </Field>
+      <p>If you and a worker cannot agree about a task, its pay is split in half. Nobody else decides.</p>
       <p>
         <strong>Check these well.</strong> They cannot be changed later, because your workers will rely on them.
       </p>

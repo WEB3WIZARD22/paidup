@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { type Address, type EIP1193Provider, type Hex, decodeFunctionData, toFunctionSelector } from 'viem';
 
-import { acceptOffer, approveTask, declineOffer, removeWorker, sendBack, submitProof } from '../src/chain.ts';
+import {
+  acceptOffer,
+  approveTask,
+  declineOffer,
+  disputeTask,
+  removeWorker,
+  sendBack,
+  submitProof,
+} from '../src/chain.ts';
 import { PAIDUP_ABI } from '../src/contract.ts';
 import { type Connection, walletProblem } from '../src/use-wallet.ts';
 
@@ -21,7 +29,7 @@ let block: number;
 /** What the website asked the wallet to send. */
 let asked: Sent | undefined;
 /** What the wallet did with it. `replacement` is what went onto the blockchain in its place. */
-let story: { trialFails?: Hex; stuck?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
+let story: { saysNo?: boolean; trialFails?: Hex; stuck?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
 
 const LANDS_IN = 3;
 const hex = (number: number): Hex => `0x${number.toString(16)}`;
@@ -81,6 +89,7 @@ const provider = {
   request: ({ method, params }: { method: string; params?: [Sent] }) => {
     if (method === 'eth_chainId') return Promise.resolve('0x61');
     if (method !== 'eth_sendTransaction' || !params) return Promise.reject(new Error(`No ${method} here.`));
+    if (story.saysNo) return Promise.reject(Object.assign(new Error('User rejected the request.'), { code: 4001 }));
     [asked] = params;
     return Promise.resolve(OURS);
   },
@@ -191,6 +200,7 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
   const place = { payPeriod: PAY_PERIOD, worker: WORKER, task: 2 };
   const prove = () => submitProof(connection, PAY_PERIOD, 2, OURS, () => undefined);
   const approve = () => approveTask(connection, place, () => undefined);
+  const disagree = () => disputeTask(connection, PAY_PERIOD, 2, () => undefined);
   const object = () => sendBack(connection, place, OTHER, () => undefined);
 
   void it('sends proof for exactly this task', async () => {
@@ -211,6 +221,15 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
   });
 
+  void it('disagrees about exactly this task', async () => {
+    await disagree();
+    const { functionName, args } = whatWasSent();
+    assert.equal(functionName, 'disputeTask');
+    assert.equal(args[0], 2n);
+    assert.notEqual(BigInt(args[1]), 0n);
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+  });
+
   void it('says so when the time ran out, or when another tab was faster', async () => {
     story.trialFails = toFunctionSelector('NotUnderReview()');
     for (const answering of [approve, object]) {
@@ -218,6 +237,17 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     }
     story.trialFails = toFunctionSelector('CannotSubmit()');
     assert.match(await wordsAfter(prove()), /proof was not sent.*time ran out.*another tab/);
+    story.trialFails = toFunctionSelector('CannotDispute()');
+    assert.match(await wordsAfter(disagree()), /answer was not sent.*time ran out.*another tab/);
+    assert.equal(asked, undefined);
+  });
+
+  void it('never says that it was sent when the person says no in the wallet', async () => {
+    story.saysNo = true;
+    const buttons = { send, accept, decline, prove, approve, object, disagree };
+    for (const [name, press] of Object.entries(buttons)) {
+      assert.equal(await wordsAfter(press()), 'You said no in your wallet, so nothing happened.', name);
+    }
     assert.equal(asked, undefined);
   });
 });

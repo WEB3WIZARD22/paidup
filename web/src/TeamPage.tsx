@@ -16,7 +16,16 @@ import {
   sharesNote,
 } from './new-worker.ts';
 import { CopyLink, Field, Intro, TaskChip, useAsking } from './parts.tsx';
-import { type PayPeriod, type Worker, duration, moment, shorten, verdict, workerStatus } from './pay-period.ts';
+import {
+  type PayPeriod,
+  type Worker,
+  decider,
+  duration,
+  moment,
+  shorten,
+  verdict,
+  workerStatus,
+} from './pay-period.ts';
 import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
 import { textsForWorker } from './worker-link.ts';
@@ -49,6 +58,7 @@ type TeamProps = Fresh & { texts: string[]; connection: Connection };
 function Team({ period, stale, texts, connection, refresh }: TeamProps) {
   useSavedWords(texts, period);
   const { look, title, meaning } = verdict(period);
+  const judge = decider(period);
   const canChange = !period.started && period.now < period.payday;
   return (
     <div className="wrap team">
@@ -89,8 +99,8 @@ function Team({ period, stale, texts, connection, refresh }: TeamProps) {
             <dd>{moment(period.payday)}</dd>
             <dt>Time to collect</dt>
             <dd>{duration(period.collectionTime)}</dd>
-            <dt>Neutral person</dt>
-            <dd>{shorten(period.neutralPerson)}</dd>
+            <dt>If you and a worker disagree</dt>
+            <dd>{judge ? `${shorten(judge)} decides` : 'That task’s pay is split in half'}</dd>
           </dl>
           <a href={`/pay/${period.address}`}>See what the public sees</a>
         </section>

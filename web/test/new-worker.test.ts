@@ -53,7 +53,7 @@ void describe('a new worker', () => {
     assert.match(problems({ wallet: ADA.replace('79C8', '79c8') }).wallet ?? '', /typing mistake/);
     assert.equal(problems({ wallet: ADA.toLowerCase() }).wallet, undefined);
     assert.match(problems({ wallet: EMPLOYER }).wallet ?? '', /your own wallet/);
-    assert.match(problems({ wallet: NEUTRAL.toLowerCase() }).wallet ?? '', /neutral person/);
+    assert.match(problems({ wallet: NEUTRAL.toLowerCase() }).wallet ?? '', /cannot be a worker/);
     assert.match(problems({ wallet: TUNDE }).wallet ?? '', /already on the team/);
     const full = { ...period, workers: Array.from({ length: 50 }, () => ({ address: TUNDE })) };
     assert.match(checkWorker(good, full).problems.wallet ?? '', /at most 50/);
