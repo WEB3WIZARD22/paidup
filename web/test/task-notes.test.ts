@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { checkProof, findNote, isUnclear, readNote, reasonProblem, webLink, writeNote } from '../src/task-notes.ts';
+import {
+  checkProof,
+  findNote,
+  isUnclear,
+  readNote,
+  reasonProblem,
+  sameLinks,
+  webLink,
+  writeNote,
+} from '../src/task-notes.ts';
 import { fingerprintOf, rememberWords } from '../src/words.ts';
 
 const place = {
@@ -97,11 +106,30 @@ void describe('proof links', () => {
       'data:text/html,hi',
       'file:///C:/a',
       'https://google.com@evil.example/',
+      'https://:google.com@evil.example/',
+      'https://google.com:443@evil.example/',
       'done',
       'a b.com',
     ];
     for (const link of bad) assert.equal(webLink(link), undefined, link);
     assert.equal(webLink(`https://example.com/${'a'.repeat(500)}`), undefined);
+  });
+
+  void it('can be read in a browser that writes the same link another way', () => {
+    assert.ok(sameLinks('https://example.com/report|final', 'https://example.com/report%7Cfinal'));
+    assert.ok(sameLinks('https://*.example.com/a%2fb', 'https://%2A.example.com/a%2Fb'));
+    assert.ok(sameLinks('https://example.com/%ff%7c', 'https://example.com/%FF|'));
+    assert.ok(!sameLinks('https://example.com/report|final', 'https://example.com/report'));
+    assert.ok(!sameLinks('https://example.com/%ff', 'https://example.com/%FE'));
+    // Chrome writes %2A here, and the browser that runs this test writes *.
+    const links = [
+      'https://example.com/report|final',
+      'https://example.com/report%7Cfinal',
+      'https://%2A.example.com/a',
+    ];
+    for (const link of links) {
+      assert.ok(readNote(writeNote('proof', place, link).text, 'proof', place), link);
+    }
   });
 
   void it('takes one on each line, and says which line is wrong', () => {
@@ -118,4 +146,9 @@ void it('refuses to send a task back without a real reason', () => {
   assert.match(reasonProblem('\u200B'.repeat(10)) ?? '', /what is missing/);
   assert.match(reasonProblem('no' + '\u2060'.repeat(10)) ?? '', /what is missing/);
   assert.equal(reasonProblem('The third AMA lasted only 12 minutes.'), undefined);
+  // These languages need fewer characters: the third recording is missing.
+  for (const short of ['缺少第三次录音', '第三回の録画がない', '세 번째 녹음 없음'])
+    assert.equal(reasonProblem(short), undefined);
+  for (const empty of ['不好', 'だめ', '\u3164'.repeat(10)])
+    assert.match(reasonProblem(empty) ?? '', /what is missing/);
 });
