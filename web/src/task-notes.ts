@@ -1,7 +1,7 @@
 // What a worker and an employer tell each other about one task: the proof, or the reason it was sent back.
 import { type Address, type Hex, bytesToHex, isAddress, isAddressEqual } from 'viem';
 
-import { visibleText } from './visible-text.ts';
+import { hidesSomething, visibleText } from './visible-text.ts';
 import { findWords, fingerprintOf } from './words.ts';
 
 export type NoteKind = 'proof' | 'reason';
@@ -12,23 +12,31 @@ const MOST_LINKS = 20;
 const LONGEST_LINK = 500;
 export const LONGEST_REASON = 500;
 
-export function writeNote(kind: NoteKind, { payPeriod, worker, task }: TaskPlace, words: string) {
+/** The only way to write a note. The page shows or checks each of these parts, and there are no others. */
+const textOf = (kind: NoteKind, { payPeriod, worker, task }: TaskPlace, words: string, random: string) =>
+  JSON.stringify({ version: 1, kind, payPeriod, worker, task, words, random });
+
+export function writeNote(kind: NoteKind, place: TaskPlace, words: string) {
   // The random part stops other people from guessing the words and comparing fingerprints.
   const random = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
-  const text = JSON.stringify({ version: 1, kind, payPeriod, worker, task, words, random });
+  const text = textOf(kind, place, words, random);
   return { text, fingerprint: fingerprintOf(text) };
 }
 
-const same = (one: unknown, other: string) =>
+const same = (one: unknown, other: string): one is string =>
   typeof one === 'string' && isAddress(one, { strict: false }) && isAddressEqual(one, other as Address);
 
-/** The words of a note, but only if it was written for exactly this task. A worker cannot reuse someone else's proof. */
+/**
+ * The words of a note, but only if it was written for exactly this task. A worker cannot reuse someone else's proof.
+ * A note that hides something is refused too, because the other side could later say that it was sent.
+ */
 export function readNote(text: string, kind: NoteKind, place: TaskPlace): string | undefined {
   try {
-    const note = JSON.parse(text) as Record<string, unknown>;
-    const fits = note.kind === kind && note.task === place.task;
-    if (!fits || !same(note.payPeriod, place.payPeriod) || !same(note.worker, place.worker)) return undefined;
-    return typeof note.words === 'string' ? note.words : undefined;
+    const { payPeriod, worker, words, random } = JSON.parse(text) as Record<string, unknown>;
+    if (!same(payPeriod, place.payPeriod) || !same(worker, place.worker)) return undefined;
+    if (typeof random !== 'string' || !/^0x[\da-f]{32}$/.test(random) || typeof words !== 'string') return undefined;
+    if (textOf(kind, { payPeriod, worker, task: place.task }, words, random) !== text) return undefined;
+    return couldBeTyped(kind, words) ? words : undefined;
   } catch {
     return undefined;
   }
@@ -39,6 +47,10 @@ export function findNote(fingerprint: Hex, kind: NoteKind, place: TaskPlace) {
   const text = findWords(fingerprint);
   return text === undefined ? undefined : readNote(text, kind, place);
 }
+
+/** Whether this browser has the note, but cannot show all of it or it belongs to something else. */
+export const isUnclear = (fingerprint: Hex, kind: NoteKind, place: TaskPlace) =>
+  findWords(fingerprint) !== undefined && findNote(fingerprint, kind, place) === undefined;
 
 /** A normal web link, or `undefined`. Other kinds of links could run code when someone presses them. */
 export function webLink(line: string): string | undefined {
@@ -70,5 +82,14 @@ export function checkProof(typed: string): { links: string } | { problem: string
 }
 
 export function reasonProblem(typed: string) {
-  return visibleText(typed).length < 10 ? 'Say what is missing, so the worker knows what to fix.' : undefined;
+  if (visibleText(typed).length < 10) return 'Say what is missing, so the worker knows what to fix.';
+  if (hidesSomething(typed)) return 'Your reason has hidden characters in it. Type it yourself instead of pasting it.';
+  return undefined;
+}
+
+/** Whether our own forms accept these words. Other words were made some other way. */
+function couldBeTyped(kind: NoteKind, words: string) {
+  if (kind === 'reason') return reasonProblem(words) === undefined;
+  const checked = checkProof(words);
+  return 'links' in checked && checked.links === words;
 }
