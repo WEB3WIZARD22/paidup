@@ -100,7 +100,8 @@ export function ReviewTask({ period, worker, index, doneWhen, connection, refres
         <>
           <p className="sent-back">
             <strong>You wrote: </strong>
-            {findNote(reason, 'reason', place) ?? 'Your reason is saved in the browser where you wrote it.'}
+            {findNote(reason, 'reason', place) ??
+              'Your reason is saved in the browser where you wrote it. Copy the private link there.'}
           </p>
           <p className="note">
             {canResend(task) ? 'The worker can send new proof or disagree' : 'The worker can only disagree now,'} until{' '}
