@@ -59,7 +59,7 @@ export function webLink(line: string): string | undefined {
   if (/\s/.test(typed) || !URL.canParse(full)) return undefined;
   const { protocol, hostname, username, password, href } = new URL(full);
   if (!['http:', 'https:'].includes(protocol) || !hostname.includes('.')) return undefined;
-  // In https://google.com@evil.example/ everything before the @ is only a name, so the link looks like another website.
+  // In https://example.com@evil.example/ everything before the @ is only a name, so the link looks like another website.
   if (username !== '' || password !== '') return undefined;
   return href.length <= LONGEST_LINK ? href : undefined;
 }
