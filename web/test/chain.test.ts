@@ -31,7 +31,7 @@ let block: number;
 /** What the website asked the wallet to send. */
 let asked: Sent | undefined;
 /** What the wallet did with it. `replacement` is what went onto the blockchain in its place. */
-let story: { trialFails?: Hex; stuck?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
+let story: { saysNo?: boolean; trialFails?: Hex; stuck?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
 
 const LANDS_IN = 3;
 const FEE: Hex = '0x5f5e100';
@@ -93,6 +93,7 @@ const provider = {
   request: ({ method, params }: { method: string; params?: [Sent] }) => {
     if (method === 'eth_chainId') return Promise.resolve('0x61');
     if (method !== 'eth_sendTransaction' || !params) return Promise.reject(new Error(`No ${method} here.`));
+    if (story.saysNo) return Promise.reject(Object.assign(new Error('User rejected the request.'), { code: 4001 }));
     [asked] = params;
     return Promise.resolve(OURS);
   },
@@ -264,6 +265,15 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     story.trialFails = toFunctionSelector('AlreadyClosed()');
     assert.match(await wordsAfter(collect()), /nothing to collect now/);
     assert.match(await wordsAfter(close()), /already closed/);
+    assert.equal(asked, undefined);
+  });
+
+  void it('never says that it was sent when the person says no in the wallet', async () => {
+    story.saysNo = true;
+    const buttons = { send, accept, decline, prove, approve, object, disagree, collect, close };
+    for (const [name, press] of Object.entries(buttons)) {
+      assert.equal(await wordsAfter(press()), 'You said no in your wallet, so nothing happened.', name);
+    }
     assert.equal(asked, undefined);
   });
 });
