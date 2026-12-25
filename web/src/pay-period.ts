@@ -1,4 +1,5 @@
 // Turns what the contract says into words for the public page. Nothing here talks to the blockchain.
+import { zeroHash } from 'viem';
 
 export const Badge = { NotChecked: 0, NotEnoughMoney: 1, FullyFunded: 2 } as const;
 const ACCEPTED = 2;
@@ -12,6 +13,8 @@ export type Task = {
   /** The fingerprints of the proof, and of the reason it was sent back. */
   proof: `0x${string}`;
   reason: `0x${string}`;
+  /** Not all zeros once the worker disagreed, also after the dispute is over. */
+  reply: `0x${string}`;
 };
 export type Worker = {
   address: string;
@@ -172,4 +175,11 @@ export function steps(period: PayPeriod): Step[] {
     done: closed,
   });
   return list;
+}
+
+/** Says why a task that was not approved earns nothing. */
+export function whyNotPaid({ proof, reply }: Pick<Task, 'proof' | 'reply'>) {
+  if (proof === zeroHash) return 'No proof was sent before payday, so this task is not paid.';
+  if (reply !== zeroHash) return 'You disagreed, and the neutral person did not approve this task, so it is not paid.';
+  return 'The time ran out after this was sent back, so this task is not paid.';
 }

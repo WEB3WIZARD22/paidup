@@ -12,6 +12,7 @@ const task = (status: number, reason: string): Task => ({
   deadline: 0,
   proof: fingerprintOf('proof'),
   reason: reason === '' ? zeroHash : fingerprintOf(reason),
+  reply: zeroHash,
 });
 
 void it('puts everything in the private link that this browser knows, also when that is only the reason', () => {

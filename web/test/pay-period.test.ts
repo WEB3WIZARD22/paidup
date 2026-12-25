@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { zeroHash } from 'viem';
 
 import {
   type PayPeriod,
@@ -10,13 +11,21 @@ import {
   steps,
   tasksToReview,
   verdict,
+  whyNotPaid,
   workerStatus,
 } from '../src/pay-period.ts';
 
 const PAYDAY = Date.UTC(2027, 0, 29, 12) / 1000;
 const DAY = 24 * 60 * 60;
 
-const task = (share: number, status: number): Task => ({ share, status, deadline: 0, proof: '0x', reason: '0x' });
+const task = (share: number, status: number): Task => ({
+  share,
+  status,
+  deadline: 0,
+  proof: '0x',
+  reason: '0x',
+  reply: '0x',
+});
 const worker: Worker = {
   address: '0x4f2e00000000000000000000000000000000a91c',
   offerStatus: 2,
@@ -127,4 +136,11 @@ void it('writes the time to collect in words', () => {
     [7, 28, 30, 365].map((days) => duration(days * DAY)),
     ['1 week', '4 weeks', '30 days', '365 days'],
   );
+});
+
+void it('says why a task is not paid', () => {
+  assert.match(whyNotPaid({ proof: zeroHash, reply: zeroHash }), /No proof was sent/);
+  assert.match(whyNotPaid({ proof: '0x01', reply: zeroHash }), /time ran out/);
+  // The neutral person decided in time.
+  assert.match(whyNotPaid({ proof: '0x01', reply: '0x02' }), /neutral person did not approve/);
 });

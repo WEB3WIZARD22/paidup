@@ -1,9 +1,9 @@
 import { type SubmitEvent, useState } from 'react';
-import { type Address, zeroHash } from 'viem';
+import type { Address } from 'viem';
 
 import { submitProof } from './chain.ts';
 import { CopyLink, Field, ProofLinks, useSending } from './parts.tsx';
-import { type PayPeriod, TaskStatus, type Worker, moment } from './pay-period.ts';
+import { type PayPeriod, TaskStatus, type Worker, moment, whyNotPaid } from './pay-period.ts';
 import { checkProof, findNote, isUnclear, writeNote } from './task-notes.ts';
 import { PlainProblem, type Connection } from './use-wallet.ts';
 import { findWords, keepWords, privateLink } from './words.ts';
@@ -48,13 +48,7 @@ export function YourProof({ period, worker, index, connection, refresh }: Props)
           <p>Send new proof before {moment(deadline)}. After that, this task is not paid.</p>
         </>
       )}
-      {status === TaskStatus.Rejected && (
-        <p>
-          {proof === zeroHash
-            ? 'No proof was sent before payday, so this task is not paid.'
-            : 'The time ran out after this was sent back, so this task is not paid.'}
-        </p>
-      )}
+      {status === TaskStatus.Rejected && <p>{whyNotPaid(worker.tasks[index])}</p>}
       {(status === TaskStatus.Open || status === TaskStatus.Objected) && (
         // New proof after an objection starts with an empty form.
         <ProofForm key={status} place={place} connection={connection} refresh={refresh} />
