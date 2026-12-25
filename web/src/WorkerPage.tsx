@@ -131,7 +131,7 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
               </p>
             )}
           </section>
-          <EmployerHistory employer={period.employer} />
+          <EmployerHistory period={period} />
         </div>
         <aside>
           {canAnswer && (
