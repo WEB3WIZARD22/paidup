@@ -1,5 +1,5 @@
 import { type SubmitEvent, useState } from 'react';
-import type { Address } from 'viem';
+import { type Address, zeroHash } from 'viem';
 
 import { submitProof } from './chain.ts';
 import { CopyLink, Field, ProofLinks, useSending } from './parts.tsx';
@@ -47,6 +47,13 @@ export function YourProof({ period, worker, index, connection, refresh }: Props)
           </p>
           <p>Send new proof before {moment(deadline)}. After that, this task is not paid.</p>
         </>
+      )}
+      {status === TaskStatus.Rejected && (
+        <p>
+          {proof === zeroHash
+            ? 'No proof was sent before payday, so this task is not paid.'
+            : 'The time ran out after this was sent back, so this task is not paid.'}
+        </p>
       )}
       {(status === TaskStatus.Open || status === TaskStatus.Objected) && (
         // New proof after an objection starts with an empty form.

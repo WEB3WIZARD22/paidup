@@ -2,7 +2,7 @@
 
 export const Badge = { NotChecked: 0, NotEnoughMoney: 1, FullyFunded: 2 } as const;
 const ACCEPTED = 2;
-export const TaskStatus = { Open: 0, Submitted: 1, Objected: 2 } as const;
+export const TaskStatus = { Open: 0, Submitted: 1, Objected: 2, Rejected: 4 } as const;
 
 export type Task = {
   share: number;

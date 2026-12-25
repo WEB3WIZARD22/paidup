@@ -16,19 +16,11 @@ import {
   sharesNote,
 } from './new-worker.ts';
 import { CopyLink, Field, Intro, TaskChip, useAsking } from './parts.tsx';
-import {
-  type PayPeriod,
-  TaskStatus,
-  type Worker,
-  duration,
-  moment,
-  shorten,
-  verdict,
-  workerStatus,
-} from './pay-period.ts';
+import { type PayPeriod, type Worker, duration, moment, shorten, verdict, workerStatus } from './pay-period.ts';
 import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
-import { findWords, privateLink } from './words.ts';
+import { textsForWorker } from './worker-link.ts';
+import { privateLink } from './words.ts';
 
 /** Where an employer builds the team of one pay period. */
 export function TeamPage({ address, connection }: { address: Address; connection: Connection }) {
@@ -108,10 +100,6 @@ function Team({ period, stale, texts, connection, refresh }: TeamProps) {
   );
 }
 
-/** The worker reads why a task was sent back through the same private link as the agreement. */
-const reasonsFor = ({ tasks }: Worker) =>
-  tasks.filter(({ status }) => status === TaskStatus.Objected).flatMap(({ reason }) => findWords(reason) ?? []);
-
 type TeamWorkerProps = {
   worker: Worker;
   period: PayPeriod;
@@ -124,6 +112,7 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
   const { asking, problem, ask } = useAsking();
   const agreement = findAgreement(worker.agreement);
   const name = agreement?.name ?? shorten(worker.address);
+  const texts = textsForWorker(worker);
   return (
     <li>
       <span>
@@ -134,14 +123,11 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
         </span>
       </span>
       <span>Pay hidden</span>
-      {agreement && (
+      {texts.length > 0 && (
         <CopyLink
           label="Copy private link"
           name={name}
-          link={privateLink(`${window.location.origin}/work/${period.address}`, [
-            agreement.text,
-            ...reasonsFor(worker),
-          ])}
+          link={privateLink(`${window.location.origin}/work/${period.address}`, texts)}
         />
       )}
       {canChange && (
@@ -166,7 +152,7 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
           <p className="note">The words of this agreement are not in this browser. Open the one you wrote them in.</p>
         )}
         <ol>
-          {worker.tasks.map(({ share, status }, index) => {
+          {worker.tasks.map(({ share, status, proof }, index) => {
             const agreed = agreement?.tasks[index];
             return (
               <li key={index}>
@@ -181,7 +167,9 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
                 {period.started && (
                   <>
                     <TaskChip share={share} status={status} />
+                    {/* New proof starts a new review, without the messages about the last one. */}
                     <ReviewTask
+                      key={proof}
                       period={period}
                       worker={worker}
                       index={index}
