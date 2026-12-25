@@ -2,7 +2,17 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { type Address, type EIP1193Provider, type Hex, decodeFunctionData, toFunctionSelector } from 'viem';
 
-import { acceptOffer, declineOffer, removeWorker } from '../src/chain.ts';
+import {
+  acceptOffer,
+  approveTask,
+  closePayPeriod,
+  collectPay,
+  declineOffer,
+  disputeTask,
+  removeWorker,
+  sendBack,
+  submitProof,
+} from '../src/chain.ts';
 import { PAIDUP_ABI } from '../src/contract.ts';
 import { type Connection, walletProblem } from '../src/use-wallet.ts';
 
@@ -188,6 +198,72 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     }
     story.trialFails = toFunctionSelector('PeriodStarted()');
     assert.doesNotMatch(await wordsAfter(accept()), /just changed or removed this offer/);
+    assert.equal(asked, undefined);
+  });
+
+  const place = { payPeriod: PAY_PERIOD, worker: WORKER, task: 2 };
+  const prove = () => submitProof(connection, PAY_PERIOD, 2, OURS, () => undefined);
+  const approve = () => approveTask(connection, place, () => undefined);
+  const disagree = () => disputeTask(connection, PAY_PERIOD, 2, () => undefined);
+  const object = () => sendBack(connection, place, OTHER, () => undefined);
+
+  void it('sends proof for exactly this task', async () => {
+    await prove();
+    assert.deepEqual(whatWasSent(), { functionName: 'submitProof', args: [2n, OURS] });
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+  });
+
+  void it('approves exactly this task of this worker', async () => {
+    await approve();
+    assert.deepEqual(whatWasSent(), { functionName: 'approveTask', args: [WORKER, 2n] });
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+  });
+
+  void it('sends exactly this task back, with the reason', async () => {
+    await object();
+    assert.deepEqual(whatWasSent(), { functionName: 'objectToTask', args: [WORKER, 2n, OTHER] });
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+  });
+
+  void it('disagrees about exactly this task', async () => {
+    await disagree();
+    const { functionName, args } = whatWasSent();
+    assert.equal(functionName, 'disputeTask');
+    assert.equal(args[0], 2n);
+    assert.notEqual(BigInt(args[1]), 0n);
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+  });
+
+  void it('says so when the time ran out, or when another tab was faster', async () => {
+    story.trialFails = toFunctionSelector('NotUnderReview()');
+    for (const answering of [approve, object]) {
+      assert.match(await wordsAfter(answering()), /answer was not sent.*time to answer ran out.*another tab/);
+    }
+    story.trialFails = toFunctionSelector('CannotSubmit()');
+    assert.match(await wordsAfter(prove()), /proof was not sent.*time ran out.*another tab/);
+    story.trialFails = toFunctionSelector('CannotDispute()');
+    assert.match(await wordsAfter(disagree()), /answer was not sent.*time ran out.*another tab/);
+    assert.equal(asked, undefined);
+  });
+
+  const collect = () => collectPay(connection, PAY_PERIOD, () => undefined);
+  const close = () => closePayPeriod(connection, PAY_PERIOD, () => undefined);
+
+  void it('collects and closes in exactly this pay period', async () => {
+    await collect();
+    assert.equal(whatWasSent().functionName, 'collect');
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+    await close();
+    assert.equal(whatWasSent().functionName, 'close');
+    assert.equal(asked.to.toLowerCase(), PAY_PERIOD);
+  });
+
+  void it('says so when another tab already collected or closed', async () => {
+    story.trialFails = toFunctionSelector('NothingToCollect()');
+    assert.match(await wordsAfter(collect()), /nothing to collect now/);
+    story.trialFails = toFunctionSelector('AlreadyClosed()');
+    assert.match(await wordsAfter(collect()), /nothing to collect now/);
+    assert.match(await wordsAfter(close()), /already closed/);
     assert.equal(asked, undefined);
   });
 });
