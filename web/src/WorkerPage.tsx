@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type Address, type Hex, isAddressEqual } from 'viem';
 
-import { Collect } from './Collect.tsx';
+import { Collect, taskId } from './Collect.tsx';
 import { EmployerHistory } from './EmployerHistory.tsx';
 import { YourProof } from './YourProof.tsx';
 import { HiddenAmount, Logo } from './art.tsx';
@@ -99,6 +99,19 @@ export function YourOffer({ period, stale, refresh, worker, texts, tasks, unclea
   const [covered, setCovered] = useState(false);
   const { title, meaning, canAnswer } = standing(period, worker);
   const badge = verdict(period);
+  // Above the tasks for everyone, so the Tab key and screen readers follow the same order as the screen.
+  const payFirst = collectFirst(period, worker);
+  const collect = period.started && (
+    <Collect
+      period={period}
+      worker={worker}
+      pay={pay}
+      covered={covered}
+      withTasks={tasks !== undefined}
+      connection={connection}
+      refresh={refresh}
+    />
+  );
   return (
     <>
       <section className="hero funded">
@@ -121,7 +134,8 @@ export function YourOffer({ period, stale, refresh, worker, texts, tasks, unclea
           />
         </div>
       </section>
-      <div className={collectFirst(period, worker) ? 'wrap team collect-first' : 'wrap team'}>
+      {payFirst && <div className="wrap pay-first">{collect}</div>}
+      <div className="wrap team">
         <div className="team-main">
           <section>
             <h2>Your agreement</h2>
@@ -144,16 +158,7 @@ export function YourOffer({ period, stale, refresh, worker, texts, tasks, unclea
               refresh={refresh}
             />
           )}
-          {period.started && (
-            <Collect
-              period={period}
-              worker={worker}
-              pay={pay}
-              covered={covered}
-              connection={connection}
-              refresh={refresh}
-            />
-          )}
+          {!payFirst && collect}
           <section className={`panel ${badge.look}`}>
             <h2>{badge.title}</h2>
             <p>{badge.meaning}</p>
@@ -298,7 +303,7 @@ function Agreement({ tasks, worker, period, connection, refresh }: AgreementProp
       <p className="lead">Nobody changed these words. They match the fingerprint on the blockchain.</p>
       <ol className="agreement">
         {tasks.map(({ task, doneWhen, proof, share }, index) => (
-          <li key={index}>
+          <li key={index} id={taskId(index)} tabIndex={-1}>
             <strong className="share">{share}%</strong>
             <div>
               <strong>{task}</strong>
