@@ -12,6 +12,8 @@ import {
 import {
   acceptOffer,
   approveTask,
+  closePayPeriod,
+  collectPay,
   createPayPeriod,
   declineOffer,
   disputeTask,
@@ -284,9 +286,30 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     assert.equal(asked, undefined);
   });
 
+  const collect = () => collectPay(connection, PAY_PERIOD, () => undefined);
+  const close = () => closePayPeriod(connection, PAY_PERIOD, () => undefined);
+
+  void it('collects and closes in exactly this pay period', async () => {
+    await collect();
+    assert.equal(whatWasSent().functionName, 'collect');
+    assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
+    await close();
+    assert.equal(whatWasSent().functionName, 'close');
+    assert.equal(asked.to.toLowerCase(), PAY_PERIOD);
+  });
+
+  void it('says so when another tab already collected or closed', async () => {
+    story.trialFails = toFunctionSelector('NothingToCollect()');
+    assert.match(await wordsAfter(collect()), /nothing to collect now/);
+    story.trialFails = toFunctionSelector('AlreadyClosed()');
+    assert.match(await wordsAfter(collect()), /nothing to collect now/);
+    assert.match(await wordsAfter(close()), /already closed/);
+    assert.equal(asked, undefined);
+  });
+
   void it('never says that it was sent when the person says no in the wallet', async () => {
     story.saysNo = true;
-    const buttons = { send, accept, decline, prove, approve, object, disagree };
+    const buttons = { send, accept, decline, prove, approve, object, disagree, collect, close };
     for (const [name, press] of Object.entries(buttons)) {
       assert.equal(await wordsAfter(press()), 'You said no in your wallet, so nothing happened.', name);
     }

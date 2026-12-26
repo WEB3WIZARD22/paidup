@@ -26,6 +26,7 @@ import {
   verdict,
   workerStatus,
 } from './pay-period.ts';
+import { collectNews } from './payday.ts';
 import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
 import { textsForWorker } from './worker-link.ts';
@@ -129,7 +130,7 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
         <strong>{name}</strong>
         <span className="note">
           {agreement?.name ? `${shorten(worker.address)}. ` : ''}
-          {workerStatus(worker, period.started)}
+          {[workerStatus(worker, period.started), collectNews(period, worker)].filter(Boolean).join('. ')}
         </span>
       </span>
       <span>Pay hidden</span>
