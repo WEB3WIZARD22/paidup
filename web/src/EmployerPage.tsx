@@ -1,5 +1,5 @@
 import { type SubmitEvent, useCallback, useEffect, useState } from 'react';
-import type { Address } from 'viem';
+import { type Address, parseEther } from 'viem';
 
 import { TeamPage } from './TeamPage.tsx';
 import { createPayPeriod, readPayPeriodsOf } from './chain.ts';
@@ -29,6 +29,7 @@ export function EmployerPage({ address }: { address?: Address }) {
     <WithWallet
       title="Lock the pay first"
       text="Set up your team’s pay for a week or a month, and prove it is there before anyone starts work."
+      fees={parseEther(address ? '0.0001' : '0.0004')}
     >
       {(connection) =>
         // A different wallet is a different employer, so everything starts fresh.

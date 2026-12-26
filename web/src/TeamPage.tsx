@@ -330,6 +330,10 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
             }}
           />
         </Field>
+        <p>
+          <strong>Make a separate task for each piece of work.</strong> Then one missed AMA or post only affects its own
+          share of the pay, not all of it.
+        </p>
         {draft.tasks.map((task, index) => (
           <TaskFields
             key={task.id}
@@ -406,8 +410,8 @@ function TaskFields({ task, number, change, remove }: TaskFieldsProps) {
     <fieldset className="task">
       <legend>Task {number}</legend>
       <div className="fields">
-        {box('task', 'What to do', 'Host 5 AMAs')}
-        {box('doneWhen', 'Counts as done when', 'Each lasts 30 minutes')}
+        {box('task', 'What to do', 'Host the Monday AMA')}
+        {box('doneWhen', 'Counts as done when', 'It lasts at least 30 minutes')}
         {box('proof', 'Proof', 'Recording link')}
         <Field id={`share-${String(task.id)}`} label="Share of the pay, %">
           <input

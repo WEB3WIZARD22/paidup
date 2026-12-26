@@ -53,6 +53,9 @@ const client = createPublicClient({
   batch: { multicall: true },
 });
 
+/** The free test BNB that a wallet has for fees. */
+export const readFeeMoney = (account: Address) => client.getBalance({ address: account });
+
 export const explorerLink = (address: string) => `https://testnet.bscscan.com/address/${address}`;
 
 /** Whether PaidUp's own factory made this pay period. Anything else could show a made-up badge. */
