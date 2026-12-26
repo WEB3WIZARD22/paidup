@@ -35,4 +35,18 @@ void describe('text that people can see', () => {
       assert.equal(hidesSomething(hidden), true, JSON.stringify(hidden));
     }
   });
+
+  void it('allows the flags of England, Scotland and Wales, and nothing else that is written like them', () => {
+    const flag = (letters: string) =>
+      `\u{1F3F4}${Array.from(letters, (letter) => String.fromCodePoint(0xe0000 + letter.charCodeAt(0))).join('')}\u{E007F}`;
+    for (const country of ['gbeng', 'gbsct', 'gbwls']) {
+      assert.equal(hidesSomething(`Post ${flag(country)}${flag(country)} news`), false, country);
+      // An invisible message right behind a real flag.
+      assert.equal(hidesSomething(`${flag(country)}\u200B\u200C\u200B`), true, country);
+    }
+    for (const hidden of ['gbabc', 'gbengpaynothing', 'paynothing']) {
+      assert.equal(hidesSomething(flag(hidden)), true, hidden);
+    }
+    assert.equal(hidesSomething(flag('gbeng').slice(2)), true, 'without the black flag');
+  });
 });

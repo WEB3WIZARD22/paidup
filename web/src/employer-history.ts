@@ -1,7 +1,10 @@
 // Adds up how an employer treated the tasks in all of their pay periods. Nothing here talks to the blockchain.
 import { zeroHash } from 'viem';
 
-import { type PayPeriod, TaskStatus } from './pay-period.ts';
+import { type Task, TaskStatus } from './pay-period.ts';
+
+/** The few things about an older pay period that the history needs. */
+export type PastPeriod = { started: boolean; workers: { tasks: Pick<Task, 'status' | 'proof'>[] }[] };
 
 export type History = {
   /** Pay periods that were fully funded, so work could start. */
@@ -13,7 +16,7 @@ export type History = {
   disputed: number;
 };
 
-export function historyOf(periods: Pick<PayPeriod, 'started' | 'workers'>[]): History {
+export function historyOf(periods: PastPeriod[]): History {
   const started = periods.filter((period) => period.started);
   const tasks = started.flatMap(({ workers }) => workers.flatMap((worker) => worker.tasks));
   return {
@@ -22,4 +25,11 @@ export function historyOf(periods: Pick<PayPeriod, 'started' | 'workers'>[]): Hi
     refused: tasks.filter(({ status, proof }) => status === TaskStatus.Rejected && proof !== zeroHash).length,
     disputed: tasks.filter(({ status }) => status === TaskStatus.Split).length,
   };
+}
+
+/** Warns when part of the history is missing, because the missing part could be the bad part. */
+export function missingPart(unread: number) {
+  if (unread === 0) return undefined;
+  const which = unread === 1 ? '1 pay period of this employer' : `${String(unread)} pay periods of this employer`;
+  return `We could not read ${which}, so there can be more disputes than you see here. Reload the page to try again.`;
 }
