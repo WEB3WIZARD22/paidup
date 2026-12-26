@@ -18,7 +18,7 @@ import {
 import { bscTestnet } from 'viem/chains';
 
 import { FACTORY_ABI, PAIDUP_ABI } from './contract.ts';
-import type { PastPeriod } from './employer-history.ts';
+import type { PastPeriod, Reading } from './employer-history.ts';
 import { PAIDUP_FACTORY } from './factory.ts';
 import type { Hidden, SignedAnswer } from './encryption.ts';
 import type { Settings } from './new-pay-period.ts';
@@ -137,24 +137,29 @@ export async function readPayPeriodsOf(employer: Address): Promise<PayPeriod[]> 
 }
 
 /**
- * Only what the history needs from an employer's pay periods, and how many of them could not be read.
+ * Only what the history needs from an employer's pay periods, and which of them could not be read.
  * Anyone can make a thousand empty ones to hide a bad one. So the empty ones cost one tiny question each, and the
  * funded ones are read after that, on their own. One that cannot be read never hides the others.
  */
-export async function readHistory(employer: Address): Promise<{ periods: PastPeriod[]; unread: number }> {
+export async function readHistory(employer: Address): Promise<Reading> {
   const addresses = await addressesOf(employer);
   const started = await Promise.allSettled(
     addresses.map((address) => client.readContract({ address, abi: PAIDUP_ABI, functionName: 'started' })),
   );
-  const funded = addresses.filter((_, index) => {
-    const answer = started[index];
-    return answer.status === 'fulfilled' && answer.value;
+  const read = await Promise.allSettled(
+    addresses.map(async (address, index): Promise<PastPeriod> => {
+      const answer = started[index];
+      if (answer.status === 'rejected') throw answer.reason;
+      return answer.value ? await readFundedPeriod(address) : { started: false, workers: [] };
+    }),
+  );
+  const periods = new Map<Address, PastPeriod>();
+  const unread: Address[] = [];
+  read.forEach((answer, index) => {
+    if (answer.status === 'fulfilled') periods.set(addresses[index], answer.value);
+    else unread.push(addresses[index]);
   });
-  const read = await Promise.allSettled(funded.map(readFundedPeriod));
-  return {
-    periods: read.flatMap((answer) => (answer.status === 'fulfilled' ? [answer.value] : [])),
-    unread: [...started, ...read].filter(({ status }) => status === 'rejected').length,
-  };
+  return { periods, unread };
 }
 
 async function readFundedPeriod(address: Address): Promise<PastPeriod> {
