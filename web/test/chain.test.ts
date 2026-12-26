@@ -1,17 +1,26 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { type Address, type EIP1193Provider, type Hex, decodeFunctionData, toFunctionSelector } from 'viem';
+import {
+  type Address,
+  type EIP1193Provider,
+  type Hex,
+  decodeFunctionData,
+  encodeEventTopics,
+  toFunctionSelector,
+} from 'viem';
 
 import {
   acceptOffer,
   approveTask,
+  createPayPeriod,
   declineOffer,
   disputeTask,
   removeWorker,
   sendBack,
   submitProof,
 } from '../src/chain.ts';
-import { PAIDUP_ABI } from '../src/contract.ts';
+import { FACTORY_ABI, PAIDUP_ABI } from '../src/contract.ts';
+import { PAIDUP_FACTORY } from '../src/factory.ts';
 import { type Connection, walletProblem } from '../src/use-wallet.ts';
 
 const EMPLOYER: Address = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
@@ -29,7 +38,14 @@ let block: number;
 /** What the website asked the wallet to send. */
 let asked: Sent | undefined;
 /** What the wallet did with it. `replacement` is what went onto the blockchain in its place. */
-let story: { saysNo?: boolean; trialFails?: Hex; stuck?: boolean; status?: Hex; replacement?: (ours: Sent) => Sent };
+let story: {
+  logs?: unknown[];
+  saysNo?: boolean;
+  trialFails?: Hex;
+  stuck?: boolean;
+  status?: Hex;
+  replacement?: (ours: Sent) => Sent;
+};
 
 const LANDS_IN = 3;
 const hex = (number: number): Hex => `0x${number.toString(16)}`;
@@ -60,7 +76,13 @@ function receipt(hash: Hex) {
   if (!found?.blockNumber) return null;
   const { from, to, blockNumber, blockHash, transactionIndex } = found;
   const used = { gasUsed: '0x5208', cumulativeGasUsed: '0x5208', effectiveGasPrice: '0x5f5e100' };
-  const more = { contractAddress: null, logs: [], logsBloom: '0x', type: '0x0', status: story.status ?? '0x1' };
+  const more = {
+    contractAddress: null,
+    logs: story.logs ?? [],
+    logsBloom: '0x',
+    type: '0x0',
+    status: story.status ?? '0x1',
+  };
   return { transactionHash: hash, from, to, blockNumber, blockHash, transactionIndex, ...used, ...more };
 }
 
@@ -166,6 +188,23 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     story.trialFails = '0x';
     await assert.rejects(send(), /reverted/);
     assert.equal(asked, undefined);
+  });
+
+  void it('creates a pay period in which nobody can decide a dispute', async () => {
+    const topics = encodeEventTopics({
+      abi: FACTORY_ABI,
+      eventName: 'PayPeriodCreated',
+      args: { employer: EMPLOYER, payPeriod: PAY_PERIOD },
+    });
+    story.logs = [{ address: PAIDUP_FACTORY, topics, data: '0x' }];
+    const settings = { payday: 1_800_000_000, collectionTime: 604_800 };
+    const created = await createPayPeriod(connection, settings, () => undefined);
+    assert.equal(created.toLowerCase(), PAY_PERIOD);
+    assert.equal(asked?.to.toLowerCase(), PAIDUP_FACTORY.toLowerCase());
+    const { args } = decodeFunctionData({ abi: FACTORY_ABI, data: asked.data });
+    // Written out here on purpose. Whoever has the wallet at another address would decide who gets the money.
+    const nobody = '0x000000000000000000000000000000000000dEaD';
+    assert.deepEqual(args, ['0xbD875FBC6048461f703691793049Da082CeF9e78', 1_800_000_000n, 604_800n, nobody]);
   });
 
   const seen = { payBox: OURS, agreement: OTHER, shares: [60, 40] };
