@@ -99,7 +99,7 @@ void describe('The history of an employer', { timeout: 60_000 }, () => {
   });
   const read = async () => {
     const { periods, unread } = await readHistory(EMPLOYER);
-    return { ...historyOf(periods), unread };
+    return { ...historyOf([...periods.values()]), unread: unread.length };
   };
 
   void it('shows a dispute behind a thousand empty pay periods, with only a few questions', async () => {

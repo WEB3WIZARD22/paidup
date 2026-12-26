@@ -12,6 +12,7 @@ import { open, prepareOpening } from './encryption.ts';
 import { type Fresh, WithPayPeriod, WithWallet } from './gates.tsx';
 import { Intro, TaskChip, useAsking, useSending } from './parts.tsx';
 import { type PayPeriod, type Worker, duration, moment, shorten, verdict } from './pay-period.ts';
+import { collectFirst } from './payday.ts';
 import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
 import { readableReasons } from './worker-link.ts';
@@ -89,7 +90,8 @@ type OfferProps = Fresh & {
   connection: Connection;
 };
 
-function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, madeFor, connection }: OfferProps) {
+/** Everything about one worker's offer. */
+export function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, madeFor, connection }: OfferProps) {
   useSavedWords(texts, period, worker);
   useEffect(prepareOpening, []);
   const [opened, setOpened] = useState<{ box: Hex; amount: bigint }>();
@@ -121,7 +123,7 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
           />
         </div>
       </section>
-      <div className="wrap team">
+      <div className={collectFirst(period, worker) ? 'wrap team collect-first' : 'wrap team'}>
         <div className="team-main">
           <section>
             <h2>Your agreement</h2>
@@ -148,7 +150,7 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
             <Collect
               period={period}
               worker={worker}
-              pay={covered ? undefined : pay}
+              pay={pay}
               covered={covered}
               connection={connection}
               refresh={refresh}
