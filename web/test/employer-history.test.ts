@@ -3,7 +3,7 @@ import { it } from 'node:test';
 
 import { zeroHash } from 'viem';
 
-import { historyOf } from '../src/employer-history.ts';
+import { historyOf, missingPart } from '../src/employer-history.ts';
 import { NOBODY, type Task, TaskStatus, type Worker, decider } from '../src/pay-period.ts';
 
 const words = `0x${'1'.repeat(64)}` as const;
@@ -44,6 +44,12 @@ void it('adds up how an employer treated every task', () => {
   ];
   assert.deepEqual(historyOf(periods), { funded: 2, approved: 2, refused: 1, disputed: 3 });
   assert.deepEqual(historyOf([]), { funded: 0, approved: 0, refused: 0, disputed: 0 });
+});
+
+void it('warns when a part of the history is missing', () => {
+  assert.equal(missingPart(0), undefined);
+  assert.match(missingPart(1) ?? '', /not read 1 pay period of this employer, so there can be more disputes/);
+  assert.match(missingPart(204) ?? '', /not read 204 pay periods of this employer/);
 });
 
 void it('knows when no person decides disputes', () => {
