@@ -5,6 +5,9 @@ import { progress } from './pay-period.ts';
 import { linesOf, webLink } from './task-notes.ts';
 import { walletProblem } from './use-wallet.ts';
 
+/** Some browsers do not bring the wallet to the front, and then a page looks stuck. */
+export const CONFIRM = 'Confirm it in your wallet. If it does not open by itself, open it yourself.';
+
 /** Runs something that needs the wallet, and shows what went wrong if it fails. */
 export function useAsking() {
   const [asking, setAsking] = useState(false);
@@ -30,7 +33,7 @@ export function useSending(refresh: () => void) {
   const { asking, problem, ask } = useAsking();
   const send = (work: (onSent: () => void) => Promise<string>) => {
     ask(async () => {
-      setStatus('Confirm it in your wallet…');
+      setStatus(CONFIRM);
       let result = '';
       try {
         result = await work(() => {
@@ -45,8 +48,10 @@ export function useSending(refresh: () => void) {
   return { asking, problem, status, send };
 }
 
-/** A private link that people send each other themselves, outside this website. */
-export function CopyLink({ label, name, link }: { label: string; name?: string; link: string }) {
+type CopyLinkProps = { label: string; name?: string; link: string; done?: string };
+
+/** A private link, or a wallet address, that people send each other themselves, outside this website. */
+export function CopyLink({ label, name, link, done = 'Link copied' }: CopyLinkProps) {
   const [copied, setCopied] = useState<{ link: string; worked: boolean }>();
   // Once there is a newer link, the old one no longer counts as copied.
   const worked = copied?.link === link ? copied.worked : undefined;
@@ -71,11 +76,11 @@ export function CopyLink({ label, name, link }: { label: string; name?: string; 
           );
         }}
       >
-        {worked ? 'Link copied' : label}
+        {worked ? done : label}
       </button>
       {worked === false && (
         <label className="link-to-copy">
-          Your browser did not copy it. Copy this link yourself:
+          Your browser did not copy it. Copy this yourself:
           <input readOnly value={link} />
         </label>
       )}

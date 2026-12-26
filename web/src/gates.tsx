@@ -1,16 +1,28 @@
 // What a page needs before it can show anything: a wallet on the right network, and a genuine pay period.
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { Address } from 'viem';
 
-import { Intro, useAsking } from './parts.tsx';
+import { readFeeMoney } from './chain.ts';
+import { isPhone, metaMaskLink } from './open-in-metamask.ts';
+import { CopyLink, Intro, useAsking } from './parts.tsx';
 import type { PayPeriod } from './pay-period.ts';
 import { usePayPeriod } from './use-pay-period.ts';
 import { type Connection, type WalletApp, useWallet } from './use-wallet.ts';
 
-type WithWalletProps = { title: string; text: string; children: (connection: Connection) => ReactNode };
+/** BNB Chain's own list. Its first faucet asks for real BNB, but asking on Discord or Telegram does not. */
+const FREE_TEST_BNB =
+  'https://docs.bnbchain.org/bnb-smart-chain/developers/faucet/#request-tbnb-via-discord-or-telegram';
+
+/** `fees` is the least test BNB that this page needs, in the smallest unit. */
+type WithWalletProps = {
+  title: string;
+  text: string;
+  fees: bigint;
+  children: (connection: Connection) => ReactNode;
+};
 
 /** Asks for a wallet first, with this title and text, and then shows the page. */
-export function WithWallet({ title, text, children }: WithWalletProps) {
+export function WithWallet({ title, text, fees, children }: WithWalletProps) {
   const { choices, connection, connect, switchToTestnet } = useWallet();
   if (!connection) {
     return (
@@ -20,7 +32,80 @@ export function WithWallet({ title, text, children }: WithWalletProps) {
     );
   }
   if (!connection.onTestnet) return <WrongNetwork connection={connection} switchToTestnet={switchToTestnet} />;
-  return children(connection);
+  return (
+    <>
+      <FeeHelp key={`fees ${connection.account}`} account={connection.account} fees={fees} />
+      {children(connection)}
+    </>
+  );
+}
+
+/** Tells people how to get free test BNB, for as long as their wallet does not have enough for the fees. */
+function FeeHelp({ account, fees }: { account: Address; fees: bigint }) {
+  const [money, setMoney] = useState<bigint>();
+  const missing = money !== undefined && money < fees;
+
+  useEffect(() => {
+    const look = () => {
+      readFeeMoney(account).then(setMoney, () => undefined);
+    };
+    look();
+    const timer = setInterval(look, 15_000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [account]);
+
+  if (!missing) return null;
+  return (
+    <section className="fee-help" role="status">
+      <div className="wrap">
+        <p>
+          <strong>You need a little free test BNB first.</strong> It pays the small fee of each step. Ask the person who
+          invited you to send you 0.001 test BNB, or{' '}
+          <a href={FREE_TEST_BNB} target="_blank" rel="noreferrer">
+            see other free ways to get it
+          </a>
+          . Never pay for it.
+        </p>
+        <CopyLink label="Copy my address" done="Address copied" link={account} />
+      </div>
+    </section>
+  );
+}
+
+const GetMetaMask = ({ children }: { children: ReactNode }) => (
+  <a href="https://metamask.io/download" target="_blank" rel="noreferrer">
+    {children}
+  </a>
+);
+
+function NoWallet() {
+  if (!isPhone(navigator.userAgent)) {
+    return (
+      <p className="meaning">
+        <strong>No wallet found.</strong> <GetMetaMask>Get MetaMask</GetMetaMask> or another wallet that supports BNB
+        testnet, then refresh this page. Use a wallet that holds test tokens only.
+      </p>
+    );
+  }
+  const page = window.location.href;
+  return (
+    <>
+      <p className="meaning">On a phone, PaidUp works inside your wallet app.</p>
+      <div className="form-row">
+        <a className="button" href={metaMaskLink(page)}>
+          Open in MetaMask
+        </a>
+        <CopyLink label="Copy this link" link={page} />
+      </div>
+      <p>
+        <strong>Another wallet, or nothing opens?</strong> Copy the link and paste it in the browser inside your wallet
+        app. The wallet must support BNB testnet, and hold test tokens only. No wallet yet?{' '}
+        <GetMetaMask>Get MetaMask</GetMetaMask>.
+      </p>
+    </>
+  );
 }
 
 function Connect({ choices, connect }: { choices: WalletApp[]; connect: (choice: WalletApp) => Promise<void> }) {
@@ -28,17 +113,13 @@ function Connect({ choices, connect }: { choices: WalletApp[]; connect: (choice:
   return (
     <>
       {choices.length === 0 ? (
-        <p className="meaning">
-          <strong>No wallet found.</strong> Open this page in a browser that has a wallet, such as MetaMask. Use a
-          wallet that holds test tokens only.
-        </p>
+        <NoWallet />
       ) : (
         <div className="form-row">
           {choices.map((choice) => (
             <button
               key={choice.id}
               type="button"
-              disabled={asking}
               onClick={() => {
                 ask(() => connect(choice));
               }}
@@ -48,6 +129,10 @@ function Connect({ choices, connect }: { choices: WalletApp[]; connect: (choice:
           ))}
         </div>
       )}
+      {/* The buttons keep working while a wallet is asking, because it may never answer. */}
+      <p role="status">
+        {asking && 'Answer in your wallet. If you see nothing there, unlock it and press the button again.'}
+      </p>
       <p>Connecting only shows us your address. PaidUp never asks for your private key or secret words.</p>
       <p className="problem" role="alert">
         {problem}

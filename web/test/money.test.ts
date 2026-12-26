@@ -12,7 +12,7 @@ const worker = (payBox: Worker['payBox']): Worker => ({
   offerStatus: 2,
   agreement: '0x',
   payBox,
-  tasks: [{ share: 100, status: 0, deadline: 0, proof: '0x', reason: '0x', reply: '0x' }],
+  tasks: [{ share: 100, status: 0, resent: 0, deadline: 0, proof: '0x', reason: '0x' }],
   earned: 0,
   collected: 0,
   collectBy: 0,
@@ -20,7 +20,6 @@ const worker = (payBox: Worker['payBox']): Worker => ({
 const period: PayPeriod = {
   address: '0x2',
   employer: '0x3',
-  neutralPerson: '0x4',
   payday: 100,
   collectionTime: 100,
   started: false,
@@ -66,6 +65,7 @@ void describe('the money', () => {
     assert.equal(whyNotCheck(period), undefined);
     assert.match(whyNotCheck({ ...period, workers: [] }) ?? '', /Add your workers/);
     assert.match(whyNotCheck({ ...period, acceptedCount: 1 }) ?? '', /every worker has accepted/);
+    assert.match(whyNotCheck({ ...period, lockedBox: `0x${'0'.repeat(64)}` }) ?? '', /Lock the money first/);
     assert.match(whyNotCheck({ ...period, badge: 1 }) ?? '', /was checked/);
   });
 });

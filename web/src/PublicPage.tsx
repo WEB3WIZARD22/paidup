@@ -10,7 +10,6 @@ import {
   type PayPeriod,
   type Worker,
   date,
-  decider,
   duration,
   moment,
   progress,
@@ -124,7 +123,7 @@ function Facts({ period }: { period: PayPeriod }) {
         <Fact name="Payday" note={`${weekday(payday)}, ${time(payday)} UTC`}>
           {date(payday)}
         </Fact>
-        <Fact name="Time to collect" note="Longer if a task is settled after payday">
+        <Fact name="Time to collect" note="After payday, or longer if a task is settled late">
           {duration(collectionTime)}
         </Fact>
         <Fact name="Total pay" note="Hidden from everyone here">
@@ -213,7 +212,6 @@ function Progress({ period }: { period: PayPeriod }) {
 
 function Promises({ period }: { period: PayPeriod }) {
   const [open, setOpen] = useState(false);
-  const judge = decider(period);
   return (
     <section className="promises">
       <div className="wrap promise-columns">
@@ -263,18 +261,7 @@ function Promises({ period }: { period: PayPeriod }) {
                 </a>
                 . Make sure it belongs to the project you know.
               </li>
-              <li>
-                {judge ? (
-                  <>
-                    <a href={explorerLink(judge)} target="_blank" rel="noreferrer">
-                      See who decides disputes
-                    </a>
-                    . The employer chose this person, who cannot see pay.
-                  </>
-                ) : (
-                  'Nobody decides disputes. The contract splits the pay of that task in half.'
-                )}
-              </li>
+              <li>Nobody decides disputes. The contract splits the pay of that task in half.</li>
             </ul>
           )}
         </div>

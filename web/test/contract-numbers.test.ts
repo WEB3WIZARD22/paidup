@@ -14,7 +14,7 @@ function numbersOf(list: string) {
   return Object.fromEntries(names.map((name, number) => [name, number]));
 }
 
-// The blockchain only sends numbers. With two of them swapped, a worker in a dispute would read that they earned half.
+// The blockchain only sends numbers. With two of them swapped, a worker whose task is approved would read that it is not paid.
 void it('means the same as the contract with every number', () => {
   assert.deepEqual(numbersOf('TaskStatus'), TaskStatus);
   assert.deepEqual(numbersOf('OfferStatus'), OfferStatus);

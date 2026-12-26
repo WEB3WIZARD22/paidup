@@ -6,8 +6,10 @@ import {
   type PayPeriod,
   type Task,
   type Worker,
+  canResend,
   duration,
   progress,
+  sentBackNote,
   steps,
   tasksToReview,
   verdict,
@@ -21,10 +23,10 @@ const DAY = 24 * 60 * 60;
 const task = (share: number, status: number): Task => ({
   share,
   status,
+  resent: 0,
   deadline: 0,
   proof: '0x',
   reason: '0x',
-  reply: '0x',
 });
 const worker: Worker = {
   address: '0x4f2e00000000000000000000000000000000a91c',
@@ -39,7 +41,6 @@ const worker: Worker = {
 const funded: PayPeriod = {
   address: '0x71c000000000000000000000000000000000b2e8',
   employer: '0x0000000000000000000000000000000000000001',
-  neutralPerson: '0x0000000000000000000000000000000000000002',
   payday: PAYDAY,
   collectionTime: 28 * DAY,
   started: true,
@@ -51,8 +52,19 @@ const funded: PayPeriod = {
   workers: [worker],
   now: PAYDAY - DAY,
 };
-const waiting: PayPeriod = { ...funded, started: false, badge: 0, checkedAt: 0 };
+const waiting: PayPeriod = { ...funded, started: false, badge: 0, checkedAt: 0, now: PAYDAY - 3 * DAY };
 const labels = (period: PayPeriod) => steps(period).map(({ label, done }) => `${done ? 'x' : '-'} ${label}`);
+
+void it('tells a worker how often they can still send new proof', () => {
+  const note = (resent: number) => sentBackNote({ resent, deadline: PAYDAY });
+  assert.match(note(0), /before 29 Jan 2027, 12:00 UTC.*2 more times/);
+  assert.match(note(1), /1 more time\./);
+  assert.match(note(2), /already sent new proof 2 times.*Disagree/);
+  assert.deepEqual(
+    [0, 1, 2].map((resent) => canResend({ resent })),
+    [true, true, false],
+  );
+});
 
 void describe('the badge', () => {
   void it('says Fully funded, with the moment of the check', () => {
@@ -71,7 +83,8 @@ void describe('the badge', () => {
     const short = { ...waiting, badge: 1, checkedAt: PAYDAY - DAY };
     assert.equal(verdict(short).title, 'Not enough money');
     assert.match(verdict(short).meaning, /should wait/);
-    assert.match(verdict({ ...short, now: PAYDAY }).meaning, /no longer start/);
+    assert.match(verdict({ ...short, now: PAYDAY - 3 * DAY + 1 }).meaning, /less than 3 days away.*no longer start/);
+    assert.match(verdict({ ...short, now: PAYDAY }).meaning, /has passed.*no longer start/);
   });
 
   void it('explains why there is no answer yet', () => {
@@ -80,7 +93,8 @@ void describe('the badge', () => {
     assert.match(verdict({ ...waiting, acceptedCount: 0 }).meaning, /once every worker has accepted/);
     assert.match(verdict(waiting).meaning, /nobody has checked/);
     assert.match(verdict({ ...waiting, checkedAt: 1 }).meaning, /not published yet/);
-    assert.match(verdict({ ...waiting, now: PAYDAY }).meaning, /no longer start/);
+    assert.match(verdict({ ...waiting, now: PAYDAY - 3 * DAY + 1 }).meaning, /less than 3 days away.*no longer start/);
+    assert.match(verdict({ ...waiting, now: PAYDAY }).meaning, /has passed.*no longer start/);
   });
 });
 
@@ -125,6 +139,16 @@ void describe('the steps', () => {
     assert.equal(steps(end).length, 5);
   });
 
+  void it('can be all done before payday', () => {
+    const paid = { ...funded, now: PAYDAY - 20 * DAY, workers: [{ ...worker, collected: 8000 }] };
+    assert.deepEqual(labels(paid).slice(2), [
+      '- Payday',
+      'x Workers collected what they earned',
+      '- The pay period closes',
+    ]);
+    assert.ok(steps({ ...paid, closed: true }).every(({ done }) => done));
+  });
+
   void it('does not claim that everyone collected when someone did not', () => {
     const end = { ...funded, closed: true, now: PAYDAY + 60 * DAY };
     assert.ok(!labels(end).some((label) => label.includes('collected what')));
@@ -139,8 +163,6 @@ void it('writes the time to collect in words', () => {
 });
 
 void it('says why a task is not paid', () => {
-  assert.match(whyNotPaid({ proof: zeroHash, reply: zeroHash }), /No proof was sent/);
-  assert.match(whyNotPaid({ proof: '0x01', reply: zeroHash }), /time ran out/);
-  // The neutral person decided in time.
-  assert.match(whyNotPaid({ proof: '0x01', reply: '0x02' }), /neutral person did not approve/);
+  assert.match(whyNotPaid({ proof: zeroHash }), /No proof was sent/);
+  assert.match(whyNotPaid({ proof: '0x01' }), /time ran out/);
 });

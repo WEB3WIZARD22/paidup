@@ -21,14 +21,12 @@ contract PaidUpFactory {
     /// @param token The private test dollar used for pay.
     /// @param payday Last moment to submit proof, and the first moment to collect pay.
     /// @param collectionTime How long workers have to collect, in seconds.
-    /// @param neutralPerson Settles disputed tasks.
     function createPayPeriod(
         IERC7984 token,
         uint256 payday,
-        uint256 collectionTime,
-        address neutralPerson
+        uint256 collectionTime
     ) external returns (address payPeriod) {
-        payPeriod = address(new PaidUp(msg.sender, token, payday, collectionTime, neutralPerson));
+        payPeriod = address(new PaidUp(msg.sender, token, payday, collectionTime));
         isPayPeriod[payPeriod] = true;
         _payPeriods[msg.sender].push(payPeriod);
         emit PayPeriodCreated(msg.sender, payPeriod);

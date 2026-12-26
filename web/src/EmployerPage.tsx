@@ -1,5 +1,5 @@
 import { type SubmitEvent, useCallback, useEffect, useState } from 'react';
-import type { Address } from 'viem';
+import { type Address, parseEther } from 'viem';
 
 import { TeamPage } from './TeamPage.tsx';
 import { createPayPeriod, readPayPeriodsOf } from './chain.ts';
@@ -10,10 +10,11 @@ import {
   type Problems,
   checkDraft,
   dateField,
+  firstPayday,
   paydayMoment,
 } from './new-pay-period.ts';
-import { Field, useAsking } from './parts.tsx';
-import { type PayPeriod, date, duration, moment, shorten, tasksToReview, verdict } from './pay-period.ts';
+import { CONFIRM, Field, useAsking } from './parts.tsx';
+import { type PayPeriod, date, duration, moment, shorten, startBy, tasksToReview, verdict } from './pay-period.ts';
 import { whyNotClose } from './payday.ts';
 import type { Connection } from './use-wallet.ts';
 
@@ -29,6 +30,7 @@ export function EmployerPage({ address }: { address?: Address }) {
     <WithWallet
       title="Lock the pay first"
       text="Set up your team’s pay for a week or a month, and prove it is there before anyone starts work."
+      fees={parseEther(address ? '0.0001' : '0.0004')}
     >
       {(connection) =>
         // A different wallet is a different employer, so everything starts fresh.
@@ -160,13 +162,13 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
         id="payday"
         label="Payday"
         problem={problems.payday}
-        note="The last day to send proof of work, and the first day to collect pay."
+        note={`The last day to send proof of work. Workers can collect the pay for a task as soon as you approve it.${payday === undefined ? '' : ` Everyone must accept, and the pay must be fully funded, before ${moment(startBy(payday))}.`}`}
       >
         <input
           type="date"
           id="payday"
           value={draft.payday}
-          min={dateField(now + DAY)}
+          min={firstPayday(now)}
           max={dateField(now + 364 * DAY)}
           disabled={asking}
           aria-invalid={problems.payday !== undefined}
@@ -181,8 +183,8 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
         label="Time workers have to collect"
         note={
           payday === undefined
-            ? 'After this, you can take back pay that nobody collected.'
-            : `Pay can be collected from ${moment(payday)} until ${date(payday + draft.collectionDays * DAY)}, or longer if a task is settled late.`
+            ? 'Counted from payday. After this, you can take back pay that nobody collected.'
+            : `Workers have until ${date(payday + draft.collectionDays * DAY)} to collect, or longer if a task is settled late.`
         }
       >
         <select
@@ -209,7 +211,7 @@ function CreateForm({ connection, onCreated }: { connection: Connection; onCreat
         Create pay period
       </button>
       <p role="status">
-        {progress.step === 'asking' && 'Your wallet will ask you to confirm. It costs a small fee in test BNB.'}
+        {progress.step === 'asking' && `${CONFIRM} It costs a small fee in test BNB.`}
         {progress.step === 'sent' && 'Sent. Waiting for the blockchain, usually a few seconds…'}
         {progress.step === 'done' && (
           <>

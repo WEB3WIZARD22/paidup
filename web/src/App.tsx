@@ -56,7 +56,7 @@ function Frame({ children }: { children: ReactNode }) {
           PaidUp
         </a>
         <nav aria-label="Main">
-          <a className="header-link" href="/">
+          <a className="header-link" href="/#check">
             Check a project
           </a>
           <a className="header-link" href="/employer">

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { permissionTime, problemWords } from '../src/permission-time.ts';
+import { NOT_LOADED, permissionTime, problemWords } from '../src/permission-time.ts';
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -44,5 +44,13 @@ void describe('the words when the encryption did not work', () => {
     ]) {
       assert.match(problemWords(reason), /Check your internet/, reason);
     }
+  });
+
+  void it('does not blame the internet when Zama is not ready, or when the page is out of date', () => {
+    // Copied from Zama's service on 24 December 2026, when its status page said that new numbers were delayed.
+    const late =
+      'RelayerResponseApiError: Public decryption: Relayer API error [readiness_check_timed_out]: Ciphertext not ready for decryption on the gateway chain';
+    assert.match(problemWords(late), /cannot open this number yet. It is not your internet.*do not send it again/);
+    assert.match(problemWords(NOT_LOADED), /Refresh the page/);
   });
 });

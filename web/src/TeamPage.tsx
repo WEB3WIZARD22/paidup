@@ -5,7 +5,7 @@ import { Funding } from './Funding.tsx';
 import { ReviewTask } from './ReviewTask.tsx';
 import { findAgreement, saveAgreement, writeAgreement } from './agreement.ts';
 import { offerPay, removeWorker } from './chain.ts';
-import { hide, prepareEncryption } from './encryption.ts';
+import { gettingReady, hide, prepareEncryption } from './encryption.ts';
 import { type Fresh, WithPayPeriod } from './gates.tsx';
 import {
   MOST_TASKS,
@@ -15,14 +15,15 @@ import {
   checkWorker,
   sharesNote,
 } from './new-worker.ts';
-import { CopyLink, Field, Intro, TaskChip, useAsking } from './parts.tsx';
+import { CONFIRM, CopyLink, Field, Intro, TaskChip, useAsking } from './parts.tsx';
 import {
   type PayPeriod,
   type Worker,
-  decider,
   duration,
+  isTooLate,
   moment,
   shorten,
+  startBy,
   verdict,
   workerStatus,
 } from './pay-period.ts';
@@ -59,8 +60,7 @@ type TeamProps = Fresh & { texts: string[]; connection: Connection };
 function Team({ period, stale, texts, connection, refresh }: TeamProps) {
   useSavedWords(texts, period);
   const { look, title, meaning } = verdict(period);
-  const judge = decider(period);
-  const canChange = !period.started && period.now < period.payday;
+  const canChange = !period.started && !isTooLate(period);
   return (
     <div className="wrap team">
       <div className="team-main">
@@ -98,10 +98,16 @@ function Team({ period, stale, texts, connection, refresh }: TeamProps) {
           <dl>
             <dt>Payday</dt>
             <dd>{moment(period.payday)}</dd>
+            {canChange && (
+              <>
+                <dt>Must be fully funded before</dt>
+                <dd>{moment(startBy(period.payday))}</dd>
+              </>
+            )}
             <dt>Time to collect</dt>
             <dd>{duration(period.collectionTime)}</dd>
             <dt>If you and a worker disagree</dt>
-            <dd>{judge ? `${shorten(judge)} decides` : 'That task’s pay is split in half'}</dd>
+            <dd>That task’s pay is split in half</dd>
           </dl>
           <a href={`/pay/${period.address}`}>See what the public sees</a>
         </section>
@@ -130,7 +136,7 @@ function TeamWorker({ worker, period, canChange, connection, refresh }: TeamWork
         <strong>{name}</strong>
         <span className="note">
           {agreement?.name ? `${shorten(worker.address)}. ` : ''}
-          {[workerStatus(worker, period.started), collectNews(period, worker)].filter(Boolean).join('. ')}
+          {[workerStatus(worker, period.started), collectNews(worker)].filter(Boolean).join('. ')}
         </span>
       </span>
       <span>Pay hidden</span>
@@ -244,7 +250,7 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
         const hiding = 'Hiding the pay in your browser. This takes about 20 seconds, or longer on a phone…';
         setStatus(hiding);
         const hidden = await hide(worker.pay, payPeriod, connection.account, (percent) => {
-          setStatus(percent < 100 ? `Getting the encryption ready, only the first time: ${String(percent)}%` : hiding);
+          setStatus(percent < 100 ? gettingReady(percent) : hiding);
         });
         const { text, fingerprint } = writeAgreement({ payPeriod, worker: worker.wallet, tasks: worker.tasks });
         // Saved before sending, so the words can never be lost once the offer is on the blockchain.
@@ -253,7 +259,7 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
             'Your browser has no space left to save this agreement, or does not allow it. Nothing was sent. Try another browser.',
           );
         }
-        setStatus('The pay is hidden. Your wallet will now ask you to confirm the offer.');
+        setStatus(`The pay is hidden. ${CONFIRM}`);
         const shares = worker.tasks.map(({ share }) => share);
         await offerPay(
           connection,
@@ -330,6 +336,10 @@ function AddWorker({ period, connection, refresh }: AddWorkerProps) {
             }}
           />
         </Field>
+        <p>
+          <strong>Make a separate task for each piece of work.</strong> Then one missed AMA or post only affects its own
+          share of the pay, not all of it.
+        </p>
         {draft.tasks.map((task, index) => (
           <TaskFields
             key={task.id}
@@ -406,8 +416,8 @@ function TaskFields({ task, number, change, remove }: TaskFieldsProps) {
     <fieldset className="task">
       <legend>Task {number}</legend>
       <div className="fields">
-        {box('task', 'What to do', 'Host 5 AMAs')}
-        {box('doneWhen', 'Counts as done when', 'Each lasts 30 minutes')}
+        {box('task', 'What to do', 'Host the Monday AMA')}
+        {box('doneWhen', 'Counts as done when', 'It lasts at least 30 minutes')}
         {box('proof', 'Proof', 'Recording link')}
         <Field id={`share-${String(task.id)}`} label="Share of the pay, %">
           <input

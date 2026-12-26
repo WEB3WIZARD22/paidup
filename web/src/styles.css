@@ -67,7 +67,8 @@ a {
   outline: 3px solid var(--coral);
   outline-offset: 3px;
 }
-button {
+button,
+a.button {
   min-height: 48px;
   padding: 0 24px;
   border: 0;
@@ -78,6 +79,11 @@ button {
   font-weight: 600;
   cursor: pointer;
 }
+a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
 button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -86,9 +92,14 @@ button.main-button {
   background: var(--green);
   color: #fff;
 }
-button.plain {
+button.plain,
+a.button.plain {
   border: 1.5px solid currentColor;
   background: transparent;
+}
+.hero button.plain,
+.hero a.button.plain {
+  color: inherit;
 }
 
 .wrap {
@@ -301,6 +312,13 @@ label {
   align-items: flex-start;
   gap: 40px 48px;
   padding-block: 28px 72px;
+}
+.pay-first {
+  padding-top: 28px;
+}
+.pay-first button {
+  align-self: flex-start;
+  width: min(340px, 100%);
 }
 .team h1 {
   margin-block: 8px 20px;
@@ -915,4 +933,102 @@ textarea[aria-invalid='true'] {
 }
 .funding .warning {
   margin-bottom: 14px;
+}
+
+/* Help for people who are new here. */
+.fee-help {
+  background: var(--rose);
+}
+.fee-help .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 32px;
+  padding-block: 18px;
+}
+.fee-help p {
+  flex: 1 1 420px;
+  max-width: 46em;
+}
+.start {
+  padding-block: 72px;
+}
+.start-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 40px 48px;
+  margin-top: 32px;
+}
+.start-choices > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding-top: 20px;
+  border-top: 2px solid var(--ink);
+}
+.start-choices h3 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+}
+.start-choices .button-link {
+  margin-top: auto;
+}
+.check {
+  background: var(--mint);
+}
+.check .wrap {
+  padding-block: 56px;
+}
+.check form {
+  max-width: 680px;
+  margin-top: 24px;
+}
+.check input {
+  border: 1.5px solid #72867f;
+}
+.check .problem {
+  color: #a32910;
+}
+.how {
+  background: var(--pale);
+}
+.how .wrap {
+  padding-block: 64px;
+}
+.how-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 24px 48px;
+  margin-top: 28px;
+}
+.how strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 20px;
+}
+.try {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  margin-top: 48px;
+  padding-top: 40px;
+  border-top: 2px solid var(--ink);
+}
+.try p {
+  max-width: 42em;
+}
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 24px;
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
 }

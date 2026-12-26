@@ -22,9 +22,8 @@ import type { PastPeriod, Reading } from './employer-history.ts';
 import { PAIDUP_FACTORY } from './factory.ts';
 import type { Hidden, SignedAnswer } from './encryption.ts';
 import type { Settings } from './new-pay-period.ts';
-import { NOBODY, type PayPeriod } from './pay-period.ts';
+import type { PayPeriod } from './pay-period.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
-import { fingerprintOf } from './words.ts';
 
 /** The hackathon's private test dollar. The contract accepts no other. */
 export const PRIVATE_DOLLAR = '0xbD875FBC6048461f703691793049Da082CeF9e78';
@@ -53,6 +52,9 @@ const client = createPublicClient({
   batch: { multicall: true },
 });
 
+/** The free test BNB that a wallet has for fees. */
+export const readFeeMoney = (account: Address) => client.getBalance({ address: account });
+
 export const explorerLink = (address: string) => `https://testnet.bscscan.com/address/${address}`;
 
 /** Whether PaidUp's own factory made this pay period. Anything else could show a made-up badge. */
@@ -67,10 +69,9 @@ export async function isPaidUp(address: Address) {
 
 export async function readPayPeriod(address: Address): Promise<PayPeriod> {
   const contract = { address, abi: PAIDUP_ABI } as const;
-  const [block, employer, neutralPerson, payday, collectionTime] = await Promise.all([
+  const [block, employer, payday, collectionTime] = await Promise.all([
     client.getBlock(),
     client.readContract({ ...contract, functionName: 'employer' }),
-    client.readContract({ ...contract, functionName: 'neutralPerson' }),
     client.readContract({ ...contract, functionName: 'payday' }),
     client.readContract({ ...contract, functionName: 'collectionTime' }),
   ]);
@@ -96,13 +97,13 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
           offerStatus: offer.status,
           agreement: offer.agreement,
           payBox: offer.pay,
-          tasks: tasks.map(({ share, status, deadline, proof, reason, reply }) => ({
+          tasks: tasks.map(({ share, status, resent, deadline, proof, reason }) => ({
             share,
             status,
+            resent,
             deadline: Number(deadline),
             proof,
             reason,
-            reply,
           })),
           earned: Number(earned),
           collected: Number(collected),
@@ -114,7 +115,6 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
   return {
     address,
     employer,
-    neutralPerson,
     payday: Number(payday),
     collectionTime: Number(collectionTime),
     started,
@@ -210,7 +210,7 @@ export async function createPayPeriod(connection: Connection, settings: Settings
   const data = encodeFunctionData({
     abi: FACTORY_ABI,
     functionName: 'createPayPeriod',
-    args: [PRIVATE_DOLLAR, BigInt(payday), BigInt(collectionTime), NOBODY],
+    args: [PRIVATE_DOLLAR, BigInt(payday), BigInt(collectionTime)],
   });
   const { logs } = await send(connection, PAIDUP_FACTORY, data, onSent);
   const [created] = parseEventLogs({ abi: FACTORY_ABI, eventName: 'PayPeriodCreated', logs });
@@ -274,17 +274,14 @@ export async function submitProof(
   const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'submitProof', args: [BigInt(task), proof] });
   await explain(
     send(connection, payPeriod, data, onSent),
-    ['CannotSubmit()'],
+    ['CannotSubmit()', 'NoResendsLeft()'],
     'This proof was not sent. The time ran out, or you already sent proof in another tab.',
   );
 }
 
-/** The contract wants a fingerprint of a reply. Nobody has to judge it, so it is always the same. */
-const DISAGREE = fingerprintOf('The worker disagrees.');
-
-/** Ends the discussion about a task that was sent back. After 3 days the contract splits its pay in half. */
+/** Ends the discussion about a task that was sent back. The contract splits its pay in half at once. */
 export async function disputeTask(connection: Connection, payPeriod: Address, task: number, onSent: () => void) {
-  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'disputeTask', args: [BigInt(task), DISAGREE] });
+  const data = encodeFunctionData({ abi: PAIDUP_ABI, functionName: 'disputeTask', args: [BigInt(task)] });
   await explain(
     send(connection, payPeriod, data, onSent),
     ['CannotDispute()'],

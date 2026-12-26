@@ -11,13 +11,13 @@ const FULLY_FUNDED = 2;
 void describe('PaidUpFactory', async function () {
   const { networkHelpers, viem } = await network.create();
   const { time } = networkHelpers;
-  const [employer, otherEmployer, neutral] = await viem.getWalletClients();
+  const [employer, otherEmployer, outsider] = await viem.getWalletClients();
   const publicClient = await viem.getPublicClient();
   const token = await viem.deployContract('TestDollar');
 
   async function settings() {
     const payday = BigInt((await time.latest()) + 30 * DAY);
-    return [token.address, payday, BigInt(28 * DAY), neutral.account.address] as const;
+    return [token.address, payday, BigInt(28 * DAY)] as const;
   }
   const deploy = () => viem.deployContract('PaidUpFactory');
   type Factory = Awaited<ReturnType<typeof deploy>>;
@@ -30,8 +30,8 @@ void describe('PaidUpFactory', async function () {
 
   void it('makes the caller the employer and passes on every setting', async function () {
     const factory = await deploy();
-    const [tokenAddress, payday, collectionTime, neutralPerson] = await settings();
-    await factory.write.createPayPeriod([tokenAddress, payday, collectionTime, neutralPerson], {
+    const [tokenAddress, payday, collectionTime] = await settings();
+    await factory.write.createPayPeriod([tokenAddress, payday, collectionTime], {
       account: otherEmployer.account,
     });
     const [address] = await factory.read.payPeriodsOf([otherEmployer.account.address]);
@@ -39,10 +39,19 @@ void describe('PaidUpFactory', async function () {
 
     assert.ok(isAddressEqual(await paidUp.read.employer(), otherEmployer.account.address));
     assert.ok(isAddressEqual(await paidUp.read.token(), tokenAddress));
-    assert.ok(isAddressEqual(await paidUp.read.neutralPerson(), neutralPerson));
     assert.equal(await paidUp.read.payday(), payday);
     assert.equal(await paidUp.read.collectionTime(), collectionTime);
     assert.deepEqual(await paidUp.read.badge(), [NOT_CHECKED, 0n]);
+  });
+
+  void it('makes a calling contract the employer, not the person behind it', async function () {
+    const factory = await deploy();
+    const middleman = await viem.deployContract('Middleman');
+    await middleman.write.create([factory.address, ...(await settings())]);
+    const [address] = await factory.read.payPeriodsOf([middleman.address]);
+    const paidUp = await viem.getContractAt('PaidUp', address);
+    assert.ok(isAddressEqual(await paidUp.read.employer(), middleman.address));
+    assert.deepEqual(await factory.read.payPeriodsOf([employer.account.address]), []);
   });
 
   void it('lists each employer’s own pay periods, oldest first', async function () {
@@ -55,7 +64,7 @@ void describe('PaidUpFactory', async function () {
 
     assert.deepEqual(await listed(employer.account.address), [getAddress(first.address), getAddress(second.address)]);
     assert.deepEqual(await listed(otherEmployer.account.address), [getAddress(other.address)]);
-    assert.deepEqual(await listed(neutral.account.address), []);
+    assert.deepEqual(await listed(outsider.account.address), []);
   });
 
   void it('announces every new pay period', async function () {
@@ -100,12 +109,9 @@ void describe('PaidUpFactory', async function () {
 
   void it('remembers nothing when the settings are refused', async function () {
     const factory = await deploy();
-    const [tokenAddress, , collectionTime, neutralPerson] = await settings();
+    const [tokenAddress, , collectionTime] = await settings();
     const past = BigInt(await time.latest());
-    await assert.rejects(
-      factory.write.createPayPeriod([tokenAddress, past, collectionTime, neutralPerson]),
-      /InvalidPayday/,
-    );
+    await assert.rejects(factory.write.createPayPeriod([tokenAddress, past, collectionTime]), /InvalidPayday/);
     assert.deepEqual(await factory.read.payPeriodsOf([employer.account.address]), []);
   });
 });

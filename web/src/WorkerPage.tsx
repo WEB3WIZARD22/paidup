@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
-import { type Address, type Hex, isAddressEqual } from 'viem';
+import { type Address, type Hex, isAddressEqual, parseEther } from 'viem';
 
-import { Collect } from './Collect.tsx';
+import { Collect, taskId } from './Collect.tsx';
 import { EmployerHistory } from './EmployerHistory.tsx';
 import { YourProof } from './YourProof.tsx';
 import { HiddenAmount, Logo } from './art.tsx';
 import { type AgreedTask, findAgreement, offeredTasks, readAgreement } from './agreement.ts';
 import { PRIVATE_DOLLAR, acceptOffer, declineOffer, signWithWallet } from './chain.ts';
 import { writeDollars } from './dollars.ts';
-import { open } from './encryption.ts';
+import { open, prepareOpening } from './encryption.ts';
 import { type Fresh, WithPayPeriod, WithWallet } from './gates.tsx';
 import { Intro, TaskChip, useAsking, useSending } from './parts.tsx';
-import { type PayPeriod, type Worker, decider, duration, moment, shorten, verdict } from './pay-period.ts';
+import { type PayPeriod, type Worker, duration, moment, shorten, verdict } from './pay-period.ts';
+import { collectFirst } from './payday.ts';
 import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
 import { readableReasons } from './worker-link.ts';
@@ -29,6 +30,7 @@ export function WorkerPage({ address }: { address: Address }) {
     <WithWallet
       title="See your own pay"
       text="Connect the wallet you gave your employer. Only that wallet can open your pay."
+      fees={parseEther('0.00003')}
     >
       {(connection) => (
         <WithPayPeriod address={address}>
@@ -88,8 +90,10 @@ type OfferProps = Fresh & {
   connection: Connection;
 };
 
-function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, madeFor, connection }: OfferProps) {
+/** Everything about one worker's offer. */
+export function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, madeFor, connection }: OfferProps) {
   useSavedWords(texts, period, worker);
+  useEffect(prepareOpening, []);
   const [opened, setOpened] = useState<{ box: Hex; amount: bigint }>();
   // If the employer changes the offer, the pay sits in a new box, so the old amount no longer counts.
   const pay = opened?.box === worker.payBox ? opened.amount : undefined;
@@ -97,6 +101,19 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
   const [covered, setCovered] = useState(false);
   const { title, meaning, canAnswer } = standing(period, worker);
   const badge = verdict(period);
+  // Above the tasks for everyone, so the Tab key and screen readers follow the same order as the screen.
+  const payFirst = collectFirst(period, worker);
+  const collect = period.started && (
+    <Collect
+      period={period}
+      worker={worker}
+      pay={pay}
+      covered={covered}
+      withTasks={tasks !== undefined}
+      connection={connection}
+      refresh={refresh}
+    />
+  );
   return (
     <>
       <section className="hero funded">
@@ -119,6 +136,7 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
           />
         </div>
       </section>
+      {payFirst && <div className="wrap pay-first">{collect}</div>}
       <div className="wrap team">
         <div className="team-main">
           <section>
@@ -142,16 +160,7 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
               refresh={refresh}
             />
           )}
-          {period.started && (
-            <Collect
-              period={period}
-              worker={worker}
-              pay={covered ? undefined : pay}
-              covered={covered}
-              connection={connection}
-              refresh={refresh}
-            />
-          )}
+          {!payFirst && collect}
           <section className={`panel ${badge.look}`}>
             <h2>{badge.title}</h2>
             <p>{badge.meaning}</p>
@@ -296,7 +305,7 @@ function Agreement({ tasks, worker, period, connection, refresh }: AgreementProp
       <p className="lead">Nobody changed these words. They match the fingerprint on the blockchain.</p>
       <ol className="agreement">
         {tasks.map(({ task, doneWhen, proof, share }, index) => (
-          <li key={index}>
+          <li key={index} id={taskId(index)} tabIndex={-1}>
             <strong className="share">{share}%</strong>
             <div>
               <strong>{task}</strong>
@@ -328,7 +337,6 @@ type AnswerProps = {
 function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerProps) {
   const { asking, problem, status, send } = useSending(refresh);
   const payPeriod = period.address as Address;
-  const judge = decider(period);
   const notYet = whyNotAccept(seenPay, tasks !== undefined);
 
   const answer = (work: (onSent: () => void) => Promise<void>) => {
@@ -341,12 +349,6 @@ function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerP
     <section className="panel answer">
       <h2>Your answer</h2>
       <p>If you accept, nobody can change your pay or your tasks without asking you again.</p>
-      {judge && (
-        <p className="warning">
-          The employer chose {shorten(judge)} to decide when you disagree. They may know each other, so only accept if
-          you trust that person.
-        </p>
-      )}
       <button
         type="button"
         className="main-button"
@@ -379,17 +381,18 @@ function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerP
 }
 
 function Rules({ period }: { period: PayPeriod }) {
-  const judge = decider(period);
   return (
     <dl className="rules">
-      <dt>Payday</dt>
+      <dt>Payday, the last day to send proof</dt>
       <dd>{moment(period.payday)}</dd>
-      <dt>Time to collect</dt>
-      <dd>{duration(period.collectionTime)}</dd>
+      <dt>When you can collect</dt>
+      <dd>As soon as a task is approved, until {duration(period.collectionTime)} after payday</dd>
       <dt>If the employer does not reply to your proof in 3 days</dt>
       <dd>That task is approved</dd>
+      <dt>If the employer sends your proof back</dt>
+      <dd>You have 2 days to send new proof, at most 2 times for each task</dd>
       <dt>If you and the employer cannot agree about a task</dt>
-      <dd>{judge ? `${shorten(judge)} decides about that task` : 'You get half of its pay'}</dd>
+      <dd>You get half of its pay</dd>
     </dl>
   );
 }
