@@ -43,6 +43,14 @@ export function yourPayday({ closed, now, payday }: Period, { earned, collected,
   return say('You have been paid', `You collected ${percent(earned)} of your pay. That is everything you earned.`);
 }
 
+/** Whether collecting comes before the tasks on a phone. It stays there afterwards, so the news about it does too. */
+export function collectFirst(
+  { started, now, payday }: Pick<PayPeriod, 'started' | 'now' | 'payday'>,
+  { earned }: Earner,
+) {
+  return started && now >= payday && earned > 0;
+}
+
 function howLong(now: number, collectBy: number) {
   if (collectBy === 0) return 'A task is not settled yet. You can come back for that part once it is.';
   if (now > collectBy) return 'Your time is over, so collect now, before the employer closes the pay period.';
