@@ -18,6 +18,7 @@ import {
 import { bscTestnet } from 'viem/chains';
 
 import { FACTORY_ABI, PAIDUP_ABI } from './contract.ts';
+import type { PastPeriod } from './employer-history.ts';
 import { PAIDUP_FACTORY } from './factory.ts';
 import type { Hidden, SignedAnswer } from './encryption.ts';
 import type { Settings } from './new-pay-period.ts';
@@ -127,15 +128,42 @@ export async function readPayPeriod(address: Address): Promise<PayPeriod> {
   };
 }
 
+const addressesOf = (employer: Address) =>
+  client.readContract({ address: PAIDUP_FACTORY, abi: FACTORY_ABI, functionName: 'payPeriodsOf', args: [employer] });
+
 /** An employer's pay periods, newest first. */
 export async function readPayPeriodsOf(employer: Address): Promise<PayPeriod[]> {
-  const addresses = await client.readContract({
-    address: PAIDUP_FACTORY,
-    abi: FACTORY_ABI,
-    functionName: 'payPeriodsOf',
-    args: [employer],
+  return Promise.all((await addressesOf(employer)).toReversed().map(readPayPeriod));
+}
+
+/**
+ * Only what the history needs from an employer's pay periods, and how many of them could not be read.
+ * Anyone can make a thousand empty ones to hide a bad one. So the empty ones cost one tiny question each, and the
+ * funded ones are read after that, on their own. One that cannot be read never hides the others.
+ */
+export async function readHistory(employer: Address): Promise<{ periods: PastPeriod[]; unread: number }> {
+  const addresses = await addressesOf(employer);
+  const started = await Promise.allSettled(
+    addresses.map((address) => client.readContract({ address, abi: PAIDUP_ABI, functionName: 'started' })),
+  );
+  const funded = addresses.filter((_, index) => {
+    const answer = started[index];
+    return answer.status === 'fulfilled' && answer.value;
   });
-  return Promise.all(addresses.toReversed().map(readPayPeriod));
+  const read = await Promise.allSettled(funded.map(readFundedPeriod));
+  return {
+    periods: read.flatMap((answer) => (answer.status === 'fulfilled' ? [answer.value] : [])),
+    unread: [...started, ...read].filter(({ status }) => status === 'rejected').length,
+  };
+}
+
+async function readFundedPeriod(address: Address): Promise<PastPeriod> {
+  const contract = { address, abi: PAIDUP_ABI } as const;
+  const wallets = await client.readContract({ ...contract, functionName: 'workers' });
+  const tasks = await Promise.all(
+    wallets.map((wallet) => client.readContract({ ...contract, functionName: 'tasksOf', args: [wallet] })),
+  );
+  return { started: true, workers: tasks.map((list) => ({ tasks: [...list] })) };
 }
 
 const walletOf = ({ app, account }: Connection) =>
