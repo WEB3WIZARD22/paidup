@@ -2,22 +2,23 @@ import { useEffect, useState } from 'react';
 import type { Address } from 'viem';
 
 import { readHistory } from './chain.ts';
-import { type History, historyOf, missingPart } from './employer-history.ts';
+import { type Known, betterOf, historyOf, missingPart } from './employer-history.ts';
 import type { PayPeriod } from './pay-period.ts';
 
-type Known = { history: History; unread: number };
+type Shown = Known | 'loading' | 'no connection';
 
 /** How this employer treated workers before, read from the blockchain. */
 export function EmployerHistory({ period }: { period: PayPeriod }) {
   const { employer } = period;
   // When a task on this page is settled, these numbers change too, so they are read again.
   const settledHere = JSON.stringify(historyOf([period]));
-  const [known, setKnown] = useState<Known | 'loading' | 'no connection'>('loading');
+  const [known, setKnown] = useState<Shown>('loading');
   useEffect(() => {
     let left = false;
     readHistory(employer as Address).then(
       ({ periods, unread }) => {
-        if (!left) setKnown({ history: historyOf(periods), unread });
+        const now = { history: historyOf(periods), unread };
+        if (!left) setKnown((before) => (typeof before === 'string' ? now : betterOf(before, now)));
       },
       (error: unknown) => {
         console.warn('Could not read the history', error);
@@ -37,7 +38,7 @@ export function EmployerHistory({ period }: { period: PayPeriod }) {
   );
 }
 
-function Record({ known }: { known: Known | 'loading' | 'no connection' }) {
+export function Record({ known }: { known: Shown }) {
   if (known === 'loading') return <p role="status">Reading the blockchain…</p>;
   if (known === 'no connection') {
     return <p>We could not read how this employer treated workers before. Reload the page to try again.</p>;
