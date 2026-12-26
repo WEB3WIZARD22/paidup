@@ -41,7 +41,7 @@ export function Collect({ period, worker, pay, covered, connection, refresh }: P
               });
             }}
           >
-            {pay === undefined ? 'Collect my pay' : `Collect $${writeDollars(due(pay, worker))}`}
+            {pay === undefined || covered ? 'Collect my pay' : `Collect $${writeDollars(due(pay, worker))}`}
           </button>
           <p className="note">
             Everyone can see that you collected, but not how much. It costs a tiny fee in free test BNB.

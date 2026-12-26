@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import type { Worker } from '../src/pay-period.ts';
-import { collectNews, due, notCollected, whyNotClose, yourPay } from '../src/payday.ts';
+import { collectFirst, collectNews, due, notCollected, whyNotClose, yourPay } from '../src/payday.ts';
 
 const DAY = 24 * 60 * 60;
 const payday = Date.UTC(2027, 0, 29, 12) / 1000;
@@ -60,6 +60,13 @@ void describe('collecting', () => {
     }
   });
 
+  void it('comes first on a phone once something is earned, also after collecting', () => {
+    assert.equal(collectFirst({ started: true }, worker({})), true);
+    assert.equal(collectFirst({ started: true }, worker({ collected: 7250 })), true);
+    assert.equal(collectFirst({ started: true }, worker({ earned: 0 })), false);
+    assert.equal(collectFirst({ started: false }, worker({})), false);
+  });
+
   void it('rounds down like the contract, also over two visits', () => {
     assert.equal(due(200_000_000n, { earned: 7250, collected: 0 }), 145_000_000n);
     assert.equal(due(101n, { earned: 5050, collected: 0 }), 51n);
@@ -77,8 +84,22 @@ void describe('closing', () => {
     assert.equal(whyNotClose({ now: payday, workers: [paid, worker({ earned: 0 })] }), undefined);
   });
 
+  void it('waits for the last worker, not the first', () => {
+    const later = worker({ collectBy: collectBy + 3 * DAY });
+    for (const workers of [
+      [worker({}), later],
+      [later, worker({})],
+    ]) {
+      assert.match(whyNotClose({ now: payday, workers }) ?? '', /after 8 Feb 2027/);
+      assert.match(whyNotClose({ now: collectBy + 1, workers }) ?? '', /after 8 Feb 2027/);
+    }
+  });
+
   void it('knows who would lose pay', () => {
     assert.equal(notCollected({ workers: [paid, worker({})] }).length, 1);
+    const part = worker({ collected: 4500 });
+    assert.equal(notCollected({ workers: [paid, part] }).length, 1);
+    assert.match(collectNews(part), /not collected/);
     assert.match(collectNews(worker({})), /not collected/);
     assert.equal(collectNews(paid), 'Collected everything earned');
     assert.equal(collectNews({ ...paid, collectBy: 0 }), 'Collected everything earned so far');
