@@ -27,6 +27,12 @@ export function historyOf(periods: PastPeriod[]): History {
   };
 }
 
+/** What we could read of the history, and how many pay periods we could not read. */
+export type Known = { history: History; unread: number };
+
+/** The new answer, unless more is missing from it than before. Then a dispute could disappear from the page. */
+export const betterOf = (before: Known, now: Known) => (now.unread > before.unread ? before : now);
+
 /** Warns when part of the history is missing, because the missing part could be the bad part. */
 export function missingPart(unread: number) {
   if (unread === 0) return undefined;
