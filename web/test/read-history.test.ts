@@ -20,6 +20,7 @@ import { TaskStatus } from '../src/pay-period.ts';
 
 const EMPLOYER: Address = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const WORKER: Address = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
+const SECOND_WORKER: Address = '0x90F79bf6EB2c4f870365E785982E1f101E93b906';
 const WORDS: Hex = `0x${'11'.repeat(32)}`;
 const addressOf = (number: number) => pad(toHex(number), { size: 20 });
 
@@ -27,6 +28,8 @@ const addressOf = (number: number) => pad(toHex(number), { size: 20 });
 let made: number;
 /** The ones that were fully funded, with how their only task ended. */
 let funded: Map<number, number>;
+/** Whether a second worker is in every pay period. That worker's only task was approved. */
+let twoWorkers: boolean;
 /** The ones that the pretend blockchain never tells anything about. */
 let broken: Set<number>;
 /** Whether it only tells which ones were funded, and nothing more. */
@@ -41,14 +44,18 @@ function answer(target: Address, data: Hex): Hex {
   }
   const number = Number(BigInt(target));
   if (broken.has(number)) throw new Error('No answer about this one.');
-  const status = funded.get(number);
-  const { functionName } = decodeFunctionData({ abi: PAIDUP_ABI, data });
+  let status = funded.get(number);
+  const { functionName, args } = decodeFunctionData({ abi: PAIDUP_ABI, data });
   if (functionName === 'started') {
     return encodeFunctionResult({ abi: PAIDUP_ABI, functionName, result: status !== undefined });
   }
   if (onlyStarted) throw new Error('No more answers.');
-  if (functionName === 'workers') return encodeFunctionResult({ abi: PAIDUP_ABI, functionName, result: [WORKER] });
+  if (functionName === 'workers') {
+    const result = twoWorkers ? [SECOND_WORKER, WORKER] : [WORKER];
+    return encodeFunctionResult({ abi: PAIDUP_ABI, functionName, result });
+  }
   assert.equal(functionName, 'tasksOf');
+  if (isAddressEqual(args[0], SECOND_WORKER)) status = TaskStatus.Approved;
   const reply = status === TaskStatus.Disputed ? WORDS : zeroHash;
   const task = { share: 100, status: status ?? 0, deadline: 0n, proof: WORDS, reason: zeroHash, reply };
   return encodeFunctionResult({ abi: PAIDUP_ABI, functionName: 'tasksOf', result: [task] });
@@ -75,6 +82,7 @@ void describe('The history of an employer', { timeout: 60_000 }, () => {
   beforeEach(() => {
     made = 1;
     funded = new Map([[1, TaskStatus.Disputed]]);
+    twoWorkers = false;
     broken = new Set();
     onlyStarted = false;
     requests = 0;
@@ -106,6 +114,11 @@ void describe('The history of an employer', { timeout: 60_000 }, () => {
     funded = new Map(Array.from({ length: 60 }, (_, number) => [number + 1, TaskStatus.Approved]));
     funded.set(100, TaskStatus.Rejected);
     assert.deepEqual(await read(), { funded: 61, approved: 60, refused: 1, disputed: 0, unread: 0 });
+  });
+
+  void it('counts the tasks of every worker', async () => {
+    twoWorkers = true;
+    assert.deepEqual(await read(), { funded: 1, approved: 1, refused: 0, disputed: 1, unread: 0 });
   });
 
   void it('still shows the others when some cannot be read, and says how many are missing', async () => {
