@@ -173,10 +173,9 @@ export function Funding({ period, connection, refresh }: Props) {
   const close = () => {
     run(async () => {
       setStatus('Confirm it in your wallet…');
-      const left = inside(period.lockedBox, opened);
       await closePayPeriod(connection, contract, sent);
-      const what = left === undefined ? 'What was left' : `$${writeDollars(left)}`;
-      return `The pay period is closed. ${what} is back in your wallet.`;
+      // No amount, because a late worker can collect just before this arrives.
+      return 'The pay period is closed. What was left is back in your wallet.';
     });
   };
 

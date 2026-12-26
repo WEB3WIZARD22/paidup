@@ -6,7 +6,7 @@ import { writeDollars } from './dollars.ts';
 import { open } from './encryption.ts';
 import { useAsking, useSending } from './parts.tsx';
 import type { PayPeriod, Worker } from './pay-period.ts';
-import { due, yourPayday } from './payday.ts';
+import { due, firstToAnswer, yourPayday } from './payday.ts';
 import type { Connection } from './use-wallet.ts';
 
 type Props = {
@@ -16,17 +16,35 @@ type Props = {
   pay: bigint | undefined;
   /** Whether the worker wants every amount hidden. */
   covered: boolean;
+  /** Whether the tasks are on this page, so the worker can answer here. */
+  withTasks: boolean;
   connection: Connection;
   refresh: () => void;
 };
 
+/** Where a task is on the page. */
+export const taskId = (task: number) => `task-${String(task + 1)}`;
+
 /** Where a worker collects their pay, from payday on. */
-export function Collect({ period, worker, pay, covered, connection, refresh }: Props) {
+export function Collect({ period, worker, pay, covered, withTasks, connection, refresh }: Props) {
   const { asking, problem, status, send } = useSending(refresh);
   const { title, text, canCollect } = yourPayday(period, worker);
+  const toAnswer = firstToAnswer(period, worker);
   return (
     <section className="panel answer">
       <h2>{title}</h2>
+      {toAnswer && <p className="warning">{toAnswer.words}</p>}
+      {toAnswer && withTasks && (
+        <button
+          type="button"
+          className="plain"
+          onClick={() => {
+            showTask(toAnswer.task);
+          }}
+        >
+          Go to task {toAnswer.task + 1}
+        </button>
+      )}
       <p>{text}</p>
       {canCollect && (
         <>
@@ -41,7 +59,7 @@ export function Collect({ period, worker, pay, covered, connection, refresh }: P
               });
             }}
           >
-            {pay === undefined ? 'Collect my pay' : `Collect $${writeDollars(due(pay, worker))}`}
+            {pay === undefined || covered ? 'Collect my pay' : `Collect $${writeDollars(due(pay, worker))}`}
           </button>
           <p className="note">
             Everyone can see that you collected, but not how much. It costs a tiny fee in free test BNB.
@@ -57,6 +75,13 @@ export function Collect({ period, worker, pay, covered, connection, refresh }: P
       )}
     </section>
   );
+}
+
+/** Not a normal link, because that would replace the private words in the page's address. */
+function showTask(task: number) {
+  const place = document.getElementById(taskId(task));
+  place?.scrollIntoView();
+  place?.focus({ preventScroll: true });
 }
 
 /** Most wallets cannot show private dollars, so the worker can look here. */

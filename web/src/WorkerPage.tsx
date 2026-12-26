@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type Address, type Hex, isAddressEqual } from 'viem';
 
-import { Collect } from './Collect.tsx';
+import { Collect, taskId } from './Collect.tsx';
 import { EmployerHistory } from './EmployerHistory.tsx';
 import { YourProof } from './YourProof.tsx';
 import { HiddenAmount, Logo } from './art.tsx';
@@ -12,6 +12,7 @@ import { open } from './encryption.ts';
 import { type Fresh, WithPayPeriod, WithWallet } from './gates.tsx';
 import { Intro, TaskChip, useAsking, useSending } from './parts.tsx';
 import { type PayPeriod, type Worker, decider, duration, moment, shorten, verdict } from './pay-period.ts';
+import { collectFirst } from './payday.ts';
 import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
 import { readableReasons } from './worker-link.ts';
@@ -88,7 +89,8 @@ type OfferProps = Fresh & {
   connection: Connection;
 };
 
-function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, madeFor, connection }: OfferProps) {
+/** Everything about one worker's offer. */
+export function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, madeFor, connection }: OfferProps) {
   useSavedWords(texts, period, worker);
   const [opened, setOpened] = useState<{ box: Hex; amount: bigint }>();
   // If the employer changes the offer, the pay sits in a new box, so the old amount no longer counts.
@@ -97,6 +99,19 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
   const [covered, setCovered] = useState(false);
   const { title, meaning, canAnswer } = standing(period, worker);
   const badge = verdict(period);
+  // Above the tasks for everyone, so the Tab key and screen readers follow the same order as the screen.
+  const payFirst = collectFirst(period, worker);
+  const collect = period.started && (
+    <Collect
+      period={period}
+      worker={worker}
+      pay={pay}
+      covered={covered}
+      withTasks={tasks !== undefined}
+      connection={connection}
+      refresh={refresh}
+    />
+  );
   return (
     <>
       <section className="hero funded">
@@ -119,6 +134,7 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
           />
         </div>
       </section>
+      {payFirst && <div className="wrap pay-first">{collect}</div>}
       <div className="wrap team">
         <div className="team-main">
           <section>
@@ -142,16 +158,7 @@ function YourOffer({ period, stale, refresh, worker, texts, tasks, unclear, made
               refresh={refresh}
             />
           )}
-          {period.started && (
-            <Collect
-              period={period}
-              worker={worker}
-              pay={covered ? undefined : pay}
-              covered={covered}
-              connection={connection}
-              refresh={refresh}
-            />
-          )}
+          {!payFirst && collect}
           <section className={`panel ${badge.look}`}>
             <h2>{badge.title}</h2>
             <p>{badge.meaning}</p>
@@ -296,7 +303,7 @@ function Agreement({ tasks, worker, period, connection, refresh }: AgreementProp
       <p className="lead">Nobody changed these words. They match the fingerprint on the blockchain.</p>
       <ol className="agreement">
         {tasks.map(({ task, doneWhen, proof, share }, index) => (
-          <li key={index}>
+          <li key={index} id={taskId(index)} tabIndex={-1}>
             <strong className="share">{share}%</strong>
             <div>
               <strong>{task}</strong>
