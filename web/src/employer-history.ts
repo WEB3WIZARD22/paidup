@@ -27,15 +27,29 @@ export function historyOf(periods: PastPeriod[]): History {
   };
 }
 
-/** What we could read of the history, and how many pay periods we could not read. */
-export type Known = { history: History; unread: number };
+/** What the blockchain answered: the pay periods we could read, and the addresses of the others. */
+export type Reading = { periods: Map<string, PastPeriod>; unread: string[] };
 
-/** The new answer, unless more is missing from it than before. Then a dispute could disappear from the page. */
-export const betterOf = (before: Known, now: Known) => (now.unread > before.unread ? before : now);
+/** What the page knows. `unread` were never read. `old` means that some could not be read again. */
+export type Known = { periods: Map<string, PastPeriod>; unread: number; old: boolean };
+export type Shown = Known | 'loading' | 'no connection';
 
-/** Warns when part of the history is missing, because the missing part could be the bad part. */
-export function missingPart(unread: number) {
-  if (unread === 0) return undefined;
+/** Adds a new answer. What we could not read this time stays as it was, so a dispute never disappears. */
+export function afterReading(before: Shown, now: Reading | undefined): Shown {
+  const known = typeof before === 'string' ? undefined : before;
+  if (!now) return known ? { ...known, old: true } : 'no connection';
+  const periods = new Map([...(known?.periods ?? []), ...now.periods]);
+  const unread = now.unread.filter((address) => !periods.has(address)).length;
+  return { periods, unread, old: now.unread.length > unread };
+}
+
+/** Warns when part of the history is missing or old, because the missing part could be the bad part. */
+export function missingPart({ unread, old }: Pick<Known, 'unread' | 'old'>) {
+  if (unread === 0) {
+    return old
+      ? 'We could not check everything again just now, so there can be a newer dispute that you do not see here. Reload the page to try again.'
+      : undefined;
+  }
   const which = unread === 1 ? '1 pay period of this employer' : `${String(unread)} pay periods of this employer`;
   return `We could not read ${which}, so there can be more disputes than you see here. Reload the page to try again.`;
 }

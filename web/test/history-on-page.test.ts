@@ -1,51 +1,91 @@
 import assert from 'node:assert/strict';
-import { after, before, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { it, mock } from 'node:test';
 
 import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { type ViteDevServer, createServer } from 'vite';
 
-import type * as Page from '../src/EmployerHistory.tsx';
+import type * as History from '../src/EmployerHistory.tsx';
+import type { PastPeriod, Reading } from '../src/employer-history.ts';
+import { type PayPeriod, TaskStatus } from '../src/pay-period.ts';
+import { load, openPage } from './page.ts';
 
-// Node cannot read .tsx files by itself, so Vite does it, like it does for the website.
-let vite: ViteDevServer;
-let page: typeof Page;
-before(async () => {
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  vite = await createServer({
-    root,
-    appType: 'custom',
-    logLevel: 'error',
-    optimizeDeps: { noDiscovery: true },
-    server: { middlewareMode: true, ws: false },
-  });
-  page = (await vite.ssrLoadModule('/src/EmployerHistory.tsx')) as typeof Page;
+const { EmployerHistory } = (await load('EmployerHistory.tsx')) as typeof History;
+
+const words = `0x${'1'.repeat(64)}` as const;
+const pastPeriod = (status: number): PastPeriod => ({
+  started: true,
+  workers: [{ tasks: [{ status, proof: words }] }],
 });
-after(() => vite.close());
-
-type Known = Parameters<typeof Page.Record>[0]['known'];
-const show = (known: Known) => renderToStaticMarkup(createElement(page.Record, { known }));
-const none = { funded: 0, approved: 0, refused: 0, disputed: 0 };
-const some = { funded: 2, approved: 3, refused: 0, disputed: 1 };
-
-void it('shows the numbers, and no warning when nothing is missing', () => {
-  const text = show({ history: some, unread: 0 });
-  assert.match(text, /ended in a dispute<\/dt><dd>1<\/dd>/);
-  assert.doesNotMatch(text, /could not read/);
+const approved = pastPeriod(TaskStatus.Approved);
+const disputed = pastPeriod(TaskStatus.Split);
+const reading = (periods: Record<string, PastPeriod>, unread: string[] = []): Reading => ({
+  periods: new Map(Object.entries(periods)),
+  unread,
 });
 
-void it('shows a warning under the numbers when a part is missing', () => {
-  assert.match(show({ history: some, unread: 4 }), /ended in a dispute<\/dt><dd>1<\/dd>.*could not read 4 pay periods/);
+// The page also tells the console when nobody answered.
+mock.method(console, 'warn', () => undefined);
+
+/** Shows the page, and gives it these answers after each other. `undefined` means that nobody answered. */
+async function after(...answers: (Reading | undefined)[]) {
+  const { main, show } = openPage();
+  let next = 0;
+  const read = () => {
+    const answer = answers[next];
+    next += 1;
+    return answer ? Promise.resolve(answer) : Promise.reject(new Error('offline'));
+  };
+  for (const [index] of answers.entries()) {
+    // The page reads the history again when another task on it is settled.
+    const tasks = Array.from({ length: index }, () => ({ status: TaskStatus.Approved, proof: words }));
+    const period = { employer: '0x1', started: true, workers: [{ tasks }] } as unknown as PayPeriod;
+    await show(createElement(EmployerHistory, { period, read }));
+  }
+  assert.equal(next, answers.length);
+  return main.textContent;
+}
+
+void it('shows the numbers, and no warning when nothing is missing', async () => {
+  const text = await after(reading({ a: approved, b: disputed }));
+  assert.match(text, /Fully funded pay periods2Tasks approved1.*in a dispute1/);
+  assert.doesNotMatch(text, /could not/);
 });
 
-void it('never says that there is no history when it could not read everything', () => {
-  const text = show({ history: none, unread: 1 });
+void it('shows a warning under the numbers when a part is missing', async () => {
+  assert.match(await after(reading({ a: disputed }, ['b', 'c'])), /in a dispute1.*could not read 2 pay periods/);
+});
+
+void it('never says that there is no history when it could not read everything', async () => {
+  const text = await after(reading({}, ['a']));
   assert.match(text, /could not read 1 pay period/);
   assert.doesNotMatch(text, /No history yet/);
-  assert.doesNotMatch(show('no connection'), /No history yet/);
+  const offline = await after(undefined);
+  assert.match(offline, /could not read how/);
+  assert.doesNotMatch(offline, /No history yet/);
 });
 
-void it('says so when this employer is new', () => {
-  assert.match(show({ history: none, unread: 0 }), /No history yet/);
+void it('says so when this employer is new', async () => {
+  assert.match(await after(reading({})), /No history yet/);
+});
+
+void it('keeps every number, and says that they can be old, when a later answer misses something', async () => {
+  const first = reading({ a: disputed, b: approved });
+  const old = /in a dispute1.*could not check everything again/;
+  assert.match(await after(first, undefined), old);
+  assert.match(await after(first, reading({ b: approved }, ['a'])), old);
+});
+
+void it('still adds a new dispute when it cannot read another pay period again', async () => {
+  const text = await after(reading({ a: disputed, b: approved }), reading({ b: disputed }, ['a']));
+  assert.match(text, /in a dispute2.*could not check everything again/);
+});
+
+void it('keeps a dispute when the two answers miss something else', async () => {
+  const text = await after(reading({ a: disputed }, ['b']), reading({ b: approved }, ['a']));
+  assert.match(text, /Tasks approved1.*in a dispute1.*could not check everything again/);
+});
+
+void it('takes the warning away when everything can be read again', async () => {
+  const text = await after(reading({ a: approved }), undefined, reading({ a: disputed }));
+  assert.match(text, /Tasks approved0.*in a dispute1/);
+  assert.doesNotMatch(text, /could not/);
 });
