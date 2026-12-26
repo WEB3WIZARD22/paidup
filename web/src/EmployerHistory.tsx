@@ -2,34 +2,32 @@ import { useEffect, useState } from 'react';
 import type { Address } from 'viem';
 
 import { readHistory } from './chain.ts';
-import { type Known, betterOf, historyOf, missingPart } from './employer-history.ts';
+import { type Shown, afterReading, historyOf, missingPart } from './employer-history.ts';
 import type { PayPeriod } from './pay-period.ts';
 
-type Shown = Known | 'loading' | 'no connection';
+type Props = { period: PayPeriod; /** Only the tests use another one. */ read?: typeof readHistory };
 
 /** How this employer treated workers before, read from the blockchain. */
-export function EmployerHistory({ period }: { period: PayPeriod }) {
+export function EmployerHistory({ period, read = readHistory }: Props) {
   const { employer } = period;
   // When a task on this page is settled, these numbers change too, so they are read again.
   const settledHere = JSON.stringify(historyOf([period]));
   const [known, setKnown] = useState<Shown>('loading');
   useEffect(() => {
     let left = false;
-    readHistory(employer as Address).then(
-      ({ periods, unread }) => {
-        const now = { history: historyOf(periods), unread };
-        if (!left) setKnown((before) => (typeof before === 'string' ? now : betterOf(before, now)));
+    read(employer as Address).then(
+      (now) => {
+        if (!left) setKnown((before) => afterReading(before, now));
       },
       (error: unknown) => {
         console.warn('Could not read the history', error);
-        // Numbers that are already on the screen are better than none.
-        if (!left) setKnown((before) => (before === 'loading' ? 'no connection' : before));
+        if (!left) setKnown((before) => afterReading(before, undefined));
       },
     );
     return () => {
       left = true;
     };
-  }, [employer, settledHere]);
+  }, [employer, settledHere, read]);
   return (
     <section className="history">
       <h2>This employer so far</h2>
@@ -38,13 +36,13 @@ export function EmployerHistory({ period }: { period: PayPeriod }) {
   );
 }
 
-export function Record({ known }: { known: Shown }) {
+function Record({ known }: { known: Shown }) {
   if (known === 'loading') return <p role="status">Reading the blockchain…</p>;
   if (known === 'no connection') {
     return <p>We could not read how this employer treated workers before. Reload the page to try again.</p>;
   }
-  const { funded, approved, refused, disputed } = known.history;
-  const missing = missingPart(known.unread);
+  const { funded, approved, refused, disputed } = historyOf([...known.periods.values()]);
+  const missing = missingPart(known);
   if (funded === 0 && missing) return <p>{missing}</p>;
   if (funded === 0) {
     return (

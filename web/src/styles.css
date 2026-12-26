@@ -302,6 +302,11 @@ label {
   gap: 40px 48px;
   padding-block: 28px 72px;
 }
+/* Next to each other nothing changes. Below each other, as on a phone, the panels with the pay come first. */
+.collect-first {
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+}
 .team h1 {
   margin-block: 8px 20px;
   font-size: clamp(44px, 5.4vw, 64px);
