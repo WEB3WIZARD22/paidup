@@ -1,7 +1,8 @@
 // What happens from payday on: workers collect, then the employer closes. Nothing here talks to the blockchain.
-import { type PayPeriod, type Worker, moment } from './pay-period.ts';
+import { type PayPeriod, type Task, TaskStatus, type Worker, moment } from './pay-period.ts';
 
 type Earner = Pick<Worker, 'earned' | 'collected' | 'collectBy'>;
+type WithTasks = Earner & { tasks: Pick<Task, 'status' | 'deadline'>[] };
 type Period = Pick<PayPeriod, 'closed' | 'now' | 'payday'>;
 
 /** The contract counts in hundredths of a percent. */
@@ -16,7 +17,8 @@ export function due(pay: bigint, { earned, collected }: Pick<Earner, 'earned' | 
 export type Payday = { title: string; text: string; canCollect: boolean };
 
 /** Where a worker stands with collecting. */
-export function yourPayday({ closed, now, payday }: Period, { earned, collected, collectBy }: Earner): Payday {
+export function yourPayday({ closed, now, payday }: Period, worker: WithTasks): Payday {
+  const { earned, collected, collectBy } = worker;
   const say = (title: string, text: string, canCollect = false): Payday => ({ title, text, canCollect });
   if (!closed && now < payday) {
     const soFar = earned > 0 ? `So far you earned ${percent(earned)} of your pay.` : 'No task is approved yet.';
@@ -27,11 +29,11 @@ export function yourPayday({ closed, now, payday }: Period, { earned, collected,
       collected > 0
         ? `Another ${percent(earned - collected)} of your pay is ready. You already collected ${percent(collected)}.`
         : `You earned ${percent(earned)} of your pay.`;
-    return say('Collect your pay', `${ready} ${howLong(now, collectBy)}`, true);
+    return say('Collect your pay', `${ready} ${howLong(now, worker)}`, true);
   }
   if (!closed && collectBy === 0) {
     const soFar = collected > 0 ? `You collected ${percent(collected)} of your pay. ` : '';
-    return say('Not finished yet', `${soFar}A task is not settled yet. Come back when it is.`);
+    return say('Not finished yet', `${soFar}${whatNext(worker)}`);
   }
   if (earned > collected) {
     return say(
@@ -43,7 +45,7 @@ export function yourPayday({ closed, now, payday }: Period, { earned, collected,
   return say('You have been paid', `You collected ${percent(earned)} of your pay. That is everything you earned.`);
 }
 
-/** Whether collecting comes before the tasks on a phone. It stays there afterwards, so the news about it does too. */
+/** Whether collecting comes before the tasks. It stays there afterwards, so the news about it does too. */
 export function collectFirst(
   { started, now, payday }: Pick<PayPeriod, 'started' | 'now' | 'payday'>,
   { earned }: Earner,
@@ -51,8 +53,34 @@ export function collectFirst(
   return started && now >= payday && earned > 0;
 }
 
-function howLong(now: number, collectBy: number) {
-  if (collectBy === 0) return 'A task is not settled yet. You can come back for that part once it is.';
+/** The task a worker has to answer first, and what happens if they do not. Nobody else can settle a task that was sent back. */
+export function firstToAnswer({ closed }: Pick<PayPeriod, 'closed'>, { tasks }: Pick<WithTasks, 'tasks'>) {
+  const sentBack = tasks.flatMap(({ status, deadline }, task) =>
+    status === TaskStatus.Objected ? [{ task, deadline }] : [],
+  );
+  if (closed || sentBack.length === 0) return undefined;
+  const { task, deadline } = sentBack.reduce((first, one) => (one.deadline < first.deadline ? one : first));
+  const number = String(task + 1);
+  const words =
+    sentBack.length === 1
+      ? `Task ${number} was sent back. Answer`
+      : `${String(sentBack.length)} of your tasks were sent back. Answer task ${number} first,`;
+  return { task, words: `${words} before ${moment(deadline)}, or it is not paid.` };
+}
+
+/** What a worker does while a task is not settled. This never sends them away when they still have to answer, or may have to soon. */
+function whatNext({ tasks }: WithTasks) {
+  const has = (wanted: number) => tasks.some(({ status }) => status === wanted);
+  if (has(TaskStatus.Submitted)) {
+    const which = has(TaskStatus.Objected) ? 'another' : 'a';
+    return `Your employer is still checking ${which} task. Look here every day, because if they send it back, you have 2 days to answer.`;
+  }
+  return 'A task needs your answer.';
+}
+
+function howLong(now: number, worker: WithTasks) {
+  const { collectBy } = worker;
+  if (collectBy === 0) return whatNext(worker);
   if (now > collectBy) return 'Your time is over, so collect now, before the employer closes the pay period.';
   return `Collect it before ${moment(collectBy)}. After that, the employer can take it back.`;
 }
