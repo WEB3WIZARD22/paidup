@@ -7,7 +7,7 @@
 PaidUp lets a Web3 project lock its workers' pay before the work starts. Anyone can check that the pay is fully funded,
 but only the employer and the worker can see what that worker earns.
 
-Try it at [paidup-steel.vercel.app](https://paidup-steel.vercel.app) with free test tokens.
+Try it at [paidup.emmanuelayanleye.com](https://paidup.emmanuelayanleye.com) with free test tokens.
 
 It is our entry for the Zama track of the
 [BNB Privacy Hackathon](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon).
@@ -217,7 +217,7 @@ Known limitations:
 - [x] Full contract: offers, locking, tasks, disputes and collection
 - [x] Full pay period on BNB testnet with cUSDCMock
 - [x] Website for employers, workers and the public
-- [ ] Full pay period on BNB testnet with the final rules
+- [x] Full pay period on BNB testnet with the final rules
 - [x] Website online
 - [ ] Demo video
 
