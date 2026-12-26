@@ -8,7 +8,7 @@ import { zeroHash } from 'viem';
 import type * as Collecting from '../src/Collect.tsx';
 import type * as Closing from '../src/Funding.tsx';
 import type * as WorkerSide from '../src/WorkerPage.tsx';
-import type { PayPeriod, Worker } from '../src/pay-period.ts';
+import { type PayPeriod, TaskStatus, type Worker } from '../src/pay-period.ts';
 import type { Connection } from '../src/use-wallet.ts';
 import { load, openPage } from './page.ts';
 
@@ -61,7 +61,10 @@ const buttonIn = (main: HTMLElement, words: RegExp) => {
 async function collect(known: { pay?: bigint; covered?: boolean; collected?: number }) {
   const { main, show } = openPage();
   const { pay, covered = false, collected = 0 } = known;
-  await show(createElement(Collect, { period, worker: { ...worker, collected }, pay, covered, connection, refresh }));
+  const withTasks = true;
+  await show(
+    createElement(Collect, { period, worker: { ...worker, collected }, pay, covered, withTasks, connection, refresh }),
+  );
   return main;
 }
 
@@ -91,22 +94,65 @@ void it('asks only once when the button is pressed twice', async () => {
   assert.equal(fetch.mock.callCount(), before + 1);
 });
 
-async function workerPage(earned = worker.earned) {
-  const { main, show } = openPage();
-  const known = { texts: [], tasks: undefined, unclear: false, madeFor: undefined, stale: false };
-  await show(createElement(YourOffer, { ...known, period, worker: { ...worker, earned }, connection, refresh }));
-  return main;
+const agreed = [1, 2].map((task) => ({ task: `Task ${String(task)}`, doneWhen: '', proof: '', share: 50 }));
+const chainTask = (status: number) => ({
+  share: 50,
+  status,
+  deadline: payday + 2 * DAY,
+  proof: zeroHash,
+  reason: zeroHash,
+  resent: 0,
+});
+const sentBack = { ...worker, collectBy: 0, tasks: [chainTask(TaskStatus.Approved), chainTask(TaskStatus.Objected)] };
+
+async function workerPage(first: Worker, tasks?: typeof agreed) {
+  const page = openPage();
+  const showAs = (worker: Worker) => {
+    const rest = { texts: [], unclear: false, madeFor: undefined, stale: false, tasks };
+    return page.show(createElement(YourOffer, { ...rest, worker, period, connection, refresh }));
+  };
+  await showAs(first);
+  return { main: page.main, showAs };
 }
 
 void it('also lets a worker without the private link collect', async () => {
-  const main = await workerPage();
+  const { main } = await workerPage(worker);
   assert.match(main.textContent, /does not have the words of your current offer/);
   assert.equal(buttonIn(main, /^Collect my pay$/).disabled, false);
 });
 
-void it('puts collecting first on a phone, but only once something is earned', async () => {
-  assert.ok((await workerPage()).querySelector('.collect-first aside button'));
-  assert.equal((await workerPage(0)).querySelector('.collect-first'), null);
+void it('puts collecting above the tasks once something is earned, and leaves what the worker is typing alone', async () => {
+  const { main, showAs } = await workerPage({ ...sentBack, earned: 0 }, agreed);
+  const titles = () => [...main.querySelectorAll('h2')].map(({ textContent }) => textContent);
+  assert.deepEqual(titles().slice(0, 1), ['Your agreement']);
+  const field = main.querySelector('textarea');
+  await showAs(sentBack);
+  assert.deepEqual(titles().slice(0, 2), ['Collect your pay', 'Your agreement']);
+  assert.equal(titles().filter((title) => title === 'Collect your pay').length, 1);
+  assert.ok(field);
+  assert.equal(main.querySelector('textarea'), field);
+});
+
+void it('warns about a task that was sent back, before and after collecting', async () => {
+  for (const collected of [0, 4000]) {
+    const { main } = await workerPage({ ...sentBack, collected }, agreed);
+    assert.match(main.textContent, /Task 2 was sent back\. Answer before 31 Jan 2027, 12:00 UTC, or it is not paid/);
+    document.body.append(main);
+    let shown = '';
+    window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      shown = this.id;
+    };
+    buttonIn(main, /^Go to task 2$/).click();
+    assert.equal(shown, 'task-2');
+    assert.equal(document.activeElement?.id, 'task-2');
+    main.remove();
+  }
+});
+
+void it('also warns without the private link, but then there is no task to go to', async () => {
+  const { main } = await workerPage(sentBack);
+  assert.match(main.textContent, /Task 2 was sent back/);
+  assert.doesNotMatch(main.textContent, /Go to task/);
 });
 
 async function closing(now: number, ...workers: Partial<Worker>[]) {
