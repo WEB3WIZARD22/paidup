@@ -41,6 +41,9 @@ const REASON = keccak256(toHex('Task 1: lasted 20 minutes, not 30 + random secre
 
 const REPLY = keccak256(toHex('The recording was cut short, but the AMA lasted 31 minutes + random secret'));
 
+// The website uses this address, which nobody controls, so that every dispute ends in a split.
+const NOBODY = '0x000000000000000000000000000000000000dEaD';
+
 const NOT_YOURS_TO_READ = { name: 'AclUserDecryptionError' };
 const NOT_PUBLIC = { name: 'AclPublicDecryptionError' };
 
@@ -49,6 +52,7 @@ void describe('PaidUp', async function () {
   const { time } = networkHelpers;
   const [employer, ada, tunde, sam, outsider, neutral] = await viem.getWalletClients();
   type Wallet = typeof employer;
+  const factory = await viem.deployContract('PaidUpFactory');
 
   // Undoes everything after each test, including moved clocks. Permission to read a hidden amount expires, so tests that
   // jump months ahead would otherwise break the ones after them.
@@ -60,12 +64,18 @@ void describe('PaidUp', async function () {
 
   // Every test gets a new contract and a new pretend dollar. The employer starts with $10,000. Payday is in 30 days,
   // and workers then have 30 days to collect.
-  async function deploy(startingUnits = usd(10_000), timeToPayday = MONTH, collectionTime = MONTH) {
+  async function deploy(
+    startingUnits = usd(10_000),
+    timeToPayday = MONTH,
+    collectionTime = MONTH,
+    judge: Address = neutral.account.address,
+  ) {
     const token = await viem.deployContract('TestDollar');
     await token.write.mint([employer.account.address, startingUnits]);
     const payday = BigInt((await time.latest()) + timeToPayday);
-    const { address } = neutral.account;
-    return viem.deployContract('PaidUp', [token.address, payday, BigInt(collectionTime), address]);
+    await factory.write.createPayPeriod([token.address, payday, BigInt(collectionTime), judge]);
+    const payPeriods = await factory.read.payPeriodsOf([employer.account.address]);
+    return viem.getContractAt('PaidUp', payPeriods[payPeriods.length - 1]);
   }
   type PaidUp = Awaited<ReturnType<typeof deploy>>;
   const tokenOf = async (paidUp: PaidUp) => viem.getContractAt('TestDollar', await paidUp.read.token());
@@ -465,14 +475,15 @@ void describe('PaidUp', async function () {
       const payday = BigInt(Math.floor(Date.now() / 1000) + MONTH);
       const testnet = await network.create({ network: 'hardhatMainnet', override: { chainId: 97 } });
       const fake = await testnet.viem.deployContract('TestDollar');
-      await assert.rejects(
-        testnet.viem.deployContract('PaidUp', [fake.address, payday, BigInt(MONTH), neutral.account.address]),
-        /WrongToken/,
-      );
-      await testnet.viem.deployContract('PaidUp', [BNB_TESTNET_CUSDC, payday, BigInt(MONTH), neutral.account.address]);
+      const testnetFactory = await testnet.viem.deployContract('PaidUpFactory');
+      const create = (token: Address) =>
+        testnetFactory.write.createPayPeriod([token, payday, BigInt(MONTH), neutral.account.address]);
+      await assert.rejects(create(fake.address), /WrongToken/);
+      await create(BNB_TESTNET_CUSDC);
 
       const realNetwork = await network.create({ network: 'hardhatMainnet', override: { chainId: 56 } });
       const attempt = realNetwork.viem.deployContract('PaidUp', [
+        employer.account.address,
         BNB_TESTNET_CUSDC,
         payday,
         BigInt(MONTH),
@@ -488,8 +499,8 @@ void describe('PaidUp', async function () {
     // Ada's tasks from the PRD: 5 AMAs (8% each), 5 X posts (8% each) and 4 weekly reports (5% each).
     const ADA_TASKS = [...Array<number>(10).fill(8), ...Array<number>(4).fill(5)];
 
-    async function startedPeriod(shares = SHARES) {
-      const paidUp = await deploy();
+    async function startedPeriod(shares = SHARES, judge = neutral.account.address) {
+      const paidUp = await deploy(usd(200), MONTH, MONTH, judge);
       await offerUnits(paidUp, ada, usd(200), AGREEMENT, shares);
       await accept(paidUp, ada);
       await lock(paidUp, 200);
@@ -680,7 +691,7 @@ void describe('PaidUp', async function () {
       const now = await time.latest();
       for (const payday of [now, now + 366 * DAY]) {
         const args = [token.address, BigInt(payday), BigInt(MONTH), neutral.account.address] as const;
-        await assert.rejects(viem.deployContract('PaidUp', args), /InvalidPayday/);
+        await assert.rejects(factory.write.createPayPeriod(args), /InvalidPayday/);
       }
 
       const paidUp = await acceptedExampleTeam();
@@ -773,6 +784,26 @@ void describe('PaidUp', async function () {
         }
       });
 
+      void it('splits every dispute in half when nobody is the neutral person, up to the last dollar', async function () {
+        const paidUp = await startedPeriod(SHARES, NOBODY);
+        await submit(paidUp, 0);
+        await object(paidUp, 0);
+        await dispute(paidUp, 0);
+        for (const wallet of [employer, ada, neutral, outsider]) {
+          await assert.rejects(decide(paidUp, 0, true, wallet), /OnlyNeutralPerson/);
+        }
+        await submit(paidUp, 1);
+        await approve(paidUp, 1);
+        await time.increaseTo((await paidUp.read.payday()) + 1n);
+        assert.equal(await statusOf(paidUp, 0), SPLIT);
+
+        // Half of 40%, and all of the other 40%. The third task was never done.
+        await paidUp.write.collect({ account: ada.account });
+        assert.equal(await balance(paidUp, address), usd(120));
+        await paidUp.write.close();
+        assert.equal(await balance(paidUp, employer.account.address), usd(80));
+      });
+
       void it('lets the neutral person decide until the last second, and never after', async function () {
         const onTime = await disputed();
         await time.setNextBlockTimestamp(await deadlineOf(onTime, 0));
@@ -852,7 +883,7 @@ void describe('PaidUp', async function () {
         const token = await viem.deployContract('TestDollar');
         const payday = BigInt((await time.latest()) + DAY);
         for (const person of [zeroAddress, employer.account.address]) {
-          const attempt = viem.deployContract('PaidUp', [token.address, payday, BigInt(MONTH), person]);
+          const attempt = factory.write.createPayPeriod([token.address, payday, BigInt(MONTH), person]);
           await assert.rejects(attempt, /InvalidNeutralPerson/);
         }
         const paidUp = await deploy();

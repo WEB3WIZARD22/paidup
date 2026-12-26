@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+  pull_request:
 
 permissions:
   contents: read
@@ -39,8 +40,12 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       - run: npm ci
-      - run: npm run lint
+      - run: npm ci --prefix web
+      # The style check needs the contract types that compiling creates.
       - run: npm run compile
+      - run: npm run lint
+      - run: npm test --prefix web
+      - run: npm run build --prefix web
       - run: npm run build:ts
       - run: npm test
       - run: npm run test:coverage

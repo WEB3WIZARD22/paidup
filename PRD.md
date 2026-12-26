@@ -20,7 +20,6 @@ Workers cannot check beforehand whether a project has the money. Paying openly o
 | --- | --- |
 | Worker (moderator, ambassador, community manager) | Know the pay is locked before starting, and collect it on payday |
 | Employer (Web3 project or founder) | Attract good people without publishing salaries or the budget |
-| Neutral person | Settle one disputed task without seeing anyone’s pay |
 | Public visitor | Check whether a project is fully funded |
 
 ## Goals
@@ -47,12 +46,12 @@ Workers cannot check beforehand whether a project has the money. Paying openly o
 5. The worker does the work and adds proof.
 6. The employer approves each task, or objects with a reason. No reply in 3 days counts as approval.
 7. If there is an objection, the worker has 2 days to fix the task or reply.
-8. If they still disagree, the neutral person decides that task only.
+8. If they still disagree, nobody has to judge. After 3 days, the pay for that task is split in half.
 9. The worker collects their hidden pay for the approved work.
 
 **Workers always see their own pay and tasks before they accept.** They can decline or ask for a change. They never see what other workers earn.
 
-If the worker’s fix satisfies the employer, the task counts as approved and the neutral person is not needed.
+If the worker’s fix satisfies the employer, the task counts as approved and nothing is split.
 
 ### Example
 
@@ -81,22 +80,23 @@ If Ada hosts 4 of the 5 AMAs and finishes everything else, she earns 92%. On $20
 2. The employer has 3 days after proof is submitted to approve or object. No reply counts as approval.
 3. An objection must name the task and the standard it missed.
 4. The worker has 2 days to fix the task or reply.
-5. If they still disagree, a neutral person decides that task only. Both sides choose this person before work starts.
+5. If they still disagree, the worker presses “I disagree”. After 3 days, the worker earns half of that task’s pay and the other half returns to the employer. No person decides, not even PaidUp.
 6. Undisputed pay is not held back. Pay for rejected work returns to the employer.
 
 ## Privacy
 
 PaidUp uses fully homomorphic encryption (FHE). It works like a locked box that can do maths without being opened: the app adds and compares hidden numbers, then reveals only the answer.
 
-| Information | Employer | That worker | Neutral person | Public |
-| --- | --- | --- | --- | --- |
-| Funded or not | Yes | Yes | Yes | Yes |
-| One worker’s pay | Yes | Yes | No | No |
-| Other workers’ pay | Yes | No | No | No |
-| Total locked | Yes | No | No | No |
-| Task list and proof | Yes | Yes | Only in a dispute | No |
-| Wallet addresses and transaction times | Yes | Yes | Yes | Yes |
-| Percentage of work approved | Yes | Yes | Yes | Yes, in this version |
+| Information | Employer | That worker | Public |
+| --- | --- | --- | --- |
+| Funded or not | Yes | Yes | Yes |
+| One worker’s pay | Yes | Yes | No |
+| Other workers’ pay | Yes | No | No |
+| Total locked | Yes | No | No |
+| Task list and proof | Yes | Yes | No |
+| Wallet addresses and transaction times | Yes | Yes | Yes |
+| Percentage of work approved | Yes | Yes | Yes, in this version |
+| How the employer treated earlier tasks | Yes | Yes | Yes |
 
 ### Known limits we will state openly
 
@@ -104,20 +104,20 @@ PaidUp uses fully homomorphic encryption (FHE). It works like a locked box that 
 - **Converting tokens shows the amount.** This happens when normal tokens become private, and again when they are converted back. Employers should convert extra money, separately from locking pay.
 - **The approved percentage is visible on the blockchain.** It does not reveal the pay. Hiding it is a later improvement.
 - **Very small teams leak more.** If a project has one worker and converts exactly that person’s pay, the visible conversion reveals the salary.
+- **Lost words cannot be recovered.** We keep no copy of agreements, proof or reasons. If both sides lose the private link and their browser data, the words are gone. The pay is still safe.
 
-Proof links stay in a private database. Only a digital fingerprint goes on the blockchain, so both sides can tell if the proof was changed.
+The words of agreements, proof and reasons are only in private links and in the browsers that opened them. Only a digital fingerprint goes on the blockchain, so both sides can tell if the words were changed.
 
 ## Screens and requirements
 
-The first version needs five screens.
+The first version needs four screens.
 
 | Screen | What the user can do | It works when |
 | --- | --- | --- |
-| Public project page | See the badge, the pay period and when it was last checked | It opens without a wallet and shows no amounts |
-| Employer dashboard | Add workers, pay, tasks and a neutral person; lock pay | Locking too little shows Not enough money |
-| Worker page | Reveal own pay, accept the agreement, add proof, collect | A second worker’s wallet cannot reveal the first worker’s pay |
+| Public project page | See the badge, the pay period, when it was last checked and the employer’s history | It opens without a wallet and shows no amounts |
+| Employer dashboard | Add workers, pay and tasks; lock pay | Locking too little shows Not enough money |
+| Worker page | See the employer’s history, reveal own pay, accept the agreement, add proof, disagree, collect | A second worker’s wallet cannot reveal the first worker’s pay |
 | Review page | Approve a task, or object with a reason | An objection without a reason is refused |
-| Dispute page | The neutral person approves or rejects a disputed task | The page never shows or requests the pay amount |
 
 ### Rules the app must enforce
 
@@ -134,10 +134,11 @@ The first version needs five screens.
 - Private file uploads for proof
 - Telegram alerts when the badge changes
 - Several months locked in advance
+- History for workers, and a way to recognise an employer who returns with a new wallet
 
 ## Technical design
 
-PaidUp is one smart contract, one website and a small private database.
+PaidUp is one set of smart contracts and one website. There is no server and no database.
 
 | Part | Proposed choice | Job |
 | --- | --- | --- |
@@ -146,20 +147,20 @@ PaidUp is one smart contract, one website and a small private database.
 | Developer tools | [Zama Hardhat template](https://github.com/zama-ai/fhevm-hardhat-template) | Runs on both Windows and Mac |
 | Test money | cUSDCMock, listed on the [hackathon page](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon) | Private test dollars |
 | Website | React with the [Zama SDK](https://docs.zama.org/protocol/sdk) | Encrypts pay and lets workers reveal their own |
-| Database | Small hosted database | Stores task text and proof links |
+| Private links | The part of a link after the #, which browsers never send to a server | Carry the task text, proof links and reasons between the employer and the worker |
 
 ### Main contract actions
 
 | Action | Who | Result |
 | --- | --- | --- |
-| Create period | Employer | Sets payday, workers and neutral person |
+| Create period | Employer | Sets payday and the time to collect |
 | Set pay | Employer | Stores each worker’s encrypted pay |
 | Accept | Worker | Confirms the pay and the agreement’s fingerprint |
 | Lock funds | Employer | Moves private test tokens into the contract |
 | Check funding | Anyone | Compares locked money with total pay and publishes yes or no |
 | Submit proof | Worker | Records the proof’s fingerprint and starts the 3-day timer |
 | Approve or object | Employer | Settles a task or starts the 2-day reply time |
-| Decide | Neutral person | Settles one disputed task |
+| Disagree | Worker | Splits the pay of one task in half after 3 days |
 | Collect | Worker | Sends the hidden pay multiplied by the approved percentage |
 | Close | Employer | Returns leftover money |
 
@@ -223,7 +224,7 @@ Source: [BNB Privacy Hackathon page](https://www.hackquest.io/hackathons/BNB-Pri
 
 - [ ] 3 to 4 Jan: public page and employer dashboard
 - [ ] 5 to 6 Jan: worker page and review page
-- [ ] 7 Jan: dispute page
+- [ ] 7 Jan: disagree button and employer’s history
 - [ ] 8 Jan: put the website online
 
 ### 9 to 13 January: test and submit
@@ -239,14 +240,15 @@ Source: [BNB Privacy Hackathon page](https://www.hackquest.io/hackathons/BNB-Pri
 | --- | --- |
 | Judges see another payroll app | Lead the demo with the public badge, not with sending salaries |
 | An employer lists fake or very low pay | Count the badge only after each worker accepts their own pay |
-| The neutral person takes sides | Both sides choose them before work starts |
-| The code is too hard for a new developer | Use the 26 December test, and cut the dispute page first if we fall behind |
+| An employer rejects good work to save money | They get back only half, and everyone can see their disputes |
+| A worker sends bad proof and disagrees to get half | The first version cannot stop this. Workers’ history comes later |
+| An employer with a bad history uses a new wallet | The page says “No history yet”. A better answer comes later |
+| The code is too hard for a new developer | Use the 26 December test, and cut the employer’s history first if we fall behind |
 | The Virtax hackathon takes our time until 2 January | Agree now who works on which project |
 | Someone uses real money | Test tokens only, with a clear warning on every screen |
 
 ## Open questions
 
-- [ ] What happens if the neutral person never replies? Proposal: after 3 days, the disputed share is split equally.
 - [ ] How long does a worker have to collect pay? Proposal: 30 days after payday.
 - [ ] Can prizes be paid to a team in Nigeria? The hackathon page does not state country or team-size rules.
 - [ ] Can we enter more than one track? The page does not say.

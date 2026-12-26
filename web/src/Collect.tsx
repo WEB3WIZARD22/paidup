@@ -1,0 +1,96 @@
+import { useState } from 'react';
+import type { Address } from 'viem';
+
+import { PRIVATE_DOLLAR, collectPay, readBalanceBox, signWithWallet } from './chain.ts';
+import { writeDollars } from './dollars.ts';
+import { open } from './encryption.ts';
+import { useAsking, useSending } from './parts.tsx';
+import type { PayPeriod, Worker } from './pay-period.ts';
+import { due, yourPayday } from './payday.ts';
+import type { Connection } from './use-wallet.ts';
+
+type Props = {
+  period: PayPeriod;
+  worker: Worker;
+  /** The worker's full pay, while it is open. */
+  pay: bigint | undefined;
+  /** Whether the worker wants every amount hidden. */
+  covered: boolean;
+  connection: Connection;
+  refresh: () => void;
+};
+
+/** Where a worker collects their pay, from payday on. */
+export function Collect({ period, worker, pay, covered, connection, refresh }: Props) {
+  const { asking, problem, status, send } = useSending(refresh);
+  const { title, text, canCollect } = yourPayday(period, worker);
+  return (
+    <section className="panel answer">
+      <h2>{title}</h2>
+      <p>{text}</p>
+      {canCollect && (
+        <>
+          <button
+            type="button"
+            className="main-button"
+            disabled={asking}
+            onClick={() => {
+              send(async (onSent) => {
+                await collectPay(connection, period.address as Address, onSent);
+                return 'Your pay is in your wallet, as private test dollars.';
+              });
+            }}
+          >
+            {pay === undefined ? 'Collect my pay' : `Collect $${writeDollars(due(pay, worker))}`}
+          </button>
+          <p className="note">
+            Everyone can see that you collected, but not how much. It costs a tiny fee in free test BNB.
+          </p>
+        </>
+      )}
+      <p role="status">{status}</p>
+      <p className="problem" role="alert">
+        {problem}
+      </p>
+      {worker.collected > 0 && (
+        <Balance key={`${String(worker.collected)} ${String(covered)}`} period={period} connection={connection} />
+      )}
+    </section>
+  );
+}
+
+/** Most wallets cannot show private dollars, so the worker can look here. */
+function Balance({ period, connection }: Pick<Props, 'period' | 'connection'>) {
+  const [balance, setBalance] = useState<bigint>();
+  const { asking, problem, ask } = useAsking();
+  if (balance !== undefined) {
+    return (
+      <p role="status">
+        <strong>${writeDollars(balance)}</strong> in private test dollars is in your wallet.
+      </p>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="plain"
+        disabled={asking}
+        onClick={() => {
+          ask(async () => {
+            const box = await readBalanceBox(connection.account);
+            const contracts = [period.address as Address, PRIVATE_DOLLAR] as Address[];
+            const sign = (data: Parameters<typeof signWithWallet>[1]) => signWithWallet(connection, data);
+            const [amount] = await open([{ box, contract: PRIVATE_DOLLAR }], contracts, connection.account, sign);
+            setBalance(amount);
+          });
+        }}
+      >
+        {asking ? 'Opening…' : 'See the money in my wallet'}
+      </button>
+      <p className="problem" role="alert">
+        {problem}
+      </p>
+    </>
+  );
+}

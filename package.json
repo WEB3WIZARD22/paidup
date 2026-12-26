@@ -35,8 +35,13 @@
     "chain": "hardhat node --network hardhatMainnet",
     "clean": "rimraf ./artifacts ./cache ./coverage ./dist ./ignition/deployments ./*.tsbuildinfo",
     "compile": "hardhat build",
+    "export:web": "hardhat run scripts/export-contract.ts",
     "deploy:localhost": "hardhat ignition deploy --network localhost ignition/modules/FHECounter.ts",
     "deploy:sepolia": "hardhat ignition deploy --network sepolia ignition/modules/FHECounter.ts",
+    "factory:local": "hardhat run scripts/create-factory.ts",
+    "factory:testnet": "hardhat run scripts/create-factory.ts --network bscTestnet",
+    "full:local": "hardhat run scripts/full-run.ts",
+    "full:testnet": "hardhat run scripts/full-run.ts --network bscTestnet",
     "lint": "npm run lint:ts && npm run prettier:check",
     "lint:ts": "eslint .",
     "prettier:check": "prettier --check \"**/*.{js,json,md,ts,yml}\"",
@@ -70,6 +75,7 @@
   },
   "overrides": {
     "ws@>=8.0.0 <8.23.0": "^8.23.0",
+    "zod": "^4.6.6",
     "@openzeppelin/confidential-contracts": {
       "@fhevm/solidity": "$@fhevm/solidity"
     }
