@@ -152,6 +152,7 @@ void it('warns about a task that was sent back, before and after collecting', as
     buttonIn(main, /^Go to task 2$/).click();
     assert.equal(shown, 'task-2');
     assert.equal(document.activeElement?.id, 'task-2');
+    assert.equal(document.activeElement.querySelector('div > strong')?.textContent, 'Task 2');
     main.remove();
   }
 });
