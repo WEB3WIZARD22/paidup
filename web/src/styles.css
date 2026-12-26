@@ -67,7 +67,8 @@ a {
   outline: 3px solid var(--coral);
   outline-offset: 3px;
 }
-button {
+button,
+a.button {
   min-height: 48px;
   padding: 0 24px;
   border: 0;
@@ -77,6 +78,11 @@ button {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
 button:disabled {
   opacity: 0.5;
@@ -89,6 +95,9 @@ button.main-button {
 button.plain {
   border: 1.5px solid currentColor;
   background: transparent;
+}
+.hero button.plain {
+  color: inherit;
 }
 
 .wrap {

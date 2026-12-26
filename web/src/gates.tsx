@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { Address } from 'viem';
 
 import { readFeeMoney } from './chain.ts';
+import { isPhone, metaMaskLink } from './open-in-metamask.ts';
 import { CopyLink, Intro, useAsking } from './parts.tsx';
 import type { PayPeriod } from './pay-period.ts';
 import { usePayPeriod } from './use-pay-period.ts';
@@ -73,26 +74,52 @@ function FeeHelp({ account, fees }: { account: Address; fees: bigint }) {
   );
 }
 
+const GetMetaMask = ({ children }: { children: ReactNode }) => (
+  <a href="https://metamask.io/download" target="_blank" rel="noreferrer">
+    {children}
+  </a>
+);
+
+function NoWallet() {
+  if (!isPhone(navigator.userAgent)) {
+    return (
+      <p className="meaning">
+        <strong>No wallet found.</strong> <GetMetaMask>Get MetaMask</GetMetaMask> or another wallet that supports BNB
+        testnet, then refresh this page. Use a wallet that holds test tokens only.
+      </p>
+    );
+  }
+  const page = window.location.href;
+  return (
+    <>
+      <p className="meaning">On a phone, PaidUp works inside your wallet app.</p>
+      <div className="form-row">
+        <a className="button" href={metaMaskLink(page)}>
+          Open in MetaMask
+        </a>
+        <CopyLink label="Copy this link" link={page} />
+      </div>
+      <p>
+        <strong>Another wallet, or nothing opens?</strong> Copy the link and paste it in the browser inside your wallet
+        app. The wallet must support BNB testnet, and hold test tokens only. No wallet yet?{' '}
+        <GetMetaMask>Get MetaMask</GetMetaMask>.
+      </p>
+    </>
+  );
+}
+
 function Connect({ choices, connect }: { choices: WalletApp[]; connect: (choice: WalletApp) => Promise<void> }) {
   const { asking, problem, ask } = useAsking();
   return (
     <>
       {choices.length === 0 ? (
-        <p className="meaning">
-          <strong>No wallet found.</strong> On a computer,{' '}
-          <a href="https://metamask.io/download" target="_blank" rel="noreferrer">
-            get MetaMask
-          </a>
-          , then refresh this page. On a phone, open this same link in the browser inside the MetaMask app. Use a wallet
-          that holds test tokens only.
-        </p>
+        <NoWallet />
       ) : (
         <div className="form-row">
           {choices.map((choice) => (
             <button
               key={choice.id}
               type="button"
-              disabled={asking}
               onClick={() => {
                 ask(() => connect(choice));
               }}
@@ -102,6 +129,10 @@ function Connect({ choices, connect }: { choices: WalletApp[]; connect: (choice:
           ))}
         </div>
       )}
+      {/* The buttons keep working while a wallet is asking, because it may never answer. */}
+      <p role="status">
+        {asking && 'Answer in your wallet. If you see nothing there, unlock it and press the button again.'}
+      </p>
       <p>Connecting only shows us your address. PaidUp never asks for your private key or secret words.</p>
       <p className="problem" role="alert">
         {problem}
