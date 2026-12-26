@@ -30,6 +30,12 @@ void describe('a new pay period', () => {
     assert.equal(problems({ payday: '2028-01-01' }).payday, undefined);
     assert.match(problems({ payday: '2028-01-02' }).payday ?? '', /within one year/);
   });
+
+  void it('never gives settings for a payday that is wrong', () => {
+    for (const payday of ['', '2027-01-01', '2028-01-02']) {
+      assert.equal(checkDraft({ ...good, payday }, NOW).settings, undefined, payday);
+    }
+  });
 });
 
 void it('explains what went wrong in the wallet', () => {
