@@ -19,7 +19,46 @@ const ONLY_LINKS = [
   'https://docs.bnbchain.org',
 ];
 
+/** Everything the website may load or do. Leave out as much as possible: each extra thing makes an attack easier. */
+const ALLOWED = {
+  'default-src': "'none'",
+  'script-src': "'self' 'wasm-unsafe-eval'",
+  'worker-src': "'self' blob:",
+  'style-src': "'self'",
+  'font-src': "'self' data:",
+  'img-src': "'self' data:",
+  'connect-src': [
+    "'self' data:",
+    'https://bsc-testnet-dataseed.bnbchain.org',
+    'https://bsc-testnet-rpc.publicnode.com',
+    'https://ethereum-sepolia-rpc.publicnode.com',
+    'https://relayer.testnet.zama.org',
+    'https://zama-mpc-testnet-public-efd88e2b.s3.eu-west-1.amazonaws.com',
+  ].join(' '),
+  'base-uri': "'none'",
+  'form-action': "'self'",
+  'frame-ancestors': "'none'",
+};
+
 void describe('the hosting settings', () => {
+  void it('are exactly these, so a weaker rule is never an accident', () => {
+    const policy = Object.entries(ALLOWED).map(([what, from]) => `${what} ${from}`);
+    const everyPage = {
+      'Content-Security-Policy': policy.join('; '),
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+    };
+    const found = headers.map((rule) => [
+      rule.source,
+      Object.fromEntries(rule.headers.map(({ key, value }) => [key, value])),
+    ]);
+    assert.deepEqual(found, [
+      ['/(.*)', everyPage],
+      ['/assets/(.*)', { 'Cache-Control': 'public, max-age=31536000, immutable' }],
+    ]);
+  });
+
   void it('allow every address that the website reads from', () => {
     const rules = headers[0].headers.find(({ key }) => key === 'Content-Security-Policy')?.value ?? '';
     const allowed = /connect-src ([^;]+)/.exec(rules)?.[1].split(' ') ?? [];
