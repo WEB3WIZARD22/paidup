@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, it } from 'node:test';
 
-import { getEncryptionFiles } from '../src/encryption-files.ts';
+import { forgetRefusedFiles, getEncryptionFiles } from '../src/encryption-files.ts';
 import { OUR_COPY } from '../src/our-copy.ts';
 
 const FILE = Uint8Array.from({ length: 1_000_000 }, (_, index) => index % 251);
@@ -77,7 +77,17 @@ void describe('the encryption files', () => {
       match: (url: string) => Promise.resolve(saved.get(url)?.clone()),
       put: (url: string, response: Response) => Promise.resolve(void saved.set(url, response)),
     };
-    Object.defineProperty(globalThis, 'caches', { value: { open: () => Promise.resolve(store) }, configurable: true });
+    Object.defineProperty(globalThis, 'caches', {
+      value: {
+        open: () => Promise.resolve(store),
+        delete: (name: string) => {
+          assert.equal(name, 'paidup-encryption-files');
+          emptyStore();
+          return Promise.resolve(true);
+        },
+      },
+      configurable: true,
+    });
     const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = globalThis;
     let lastWait = 0;
     const { mock } = t as unknown as { mock: typeof import('node:test').mock };
@@ -252,6 +262,20 @@ void describe('the encryption files', () => {
     await new Promise((resolve) => setTimeout(resolve, 5_000));
     // The first piece was tried 5 times, and the 5 pieces next to it had already started.
     assert.equal(pieces().length, 10, pieces().join('\n'));
+  });
+
+  void it('downloads a file again after the kit refused it, but not after another problem', async () => {
+    const good = crs;
+    crs = FILE.toReversed();
+    assert.deepEqual((await get()).crsBytes.bytes, crs);
+    crs = good;
+
+    await forgetRefusedFiles(new TypeError('no internet'));
+    assert.deepEqual((await get()).crsBytes.bytes, FILE.toReversed());
+
+    const refused = Object.assign(new Error('CRS digest mismatch'), { name: 'FheEncryptionKeyVerificationError' });
+    await forgetRefusedFiles(refused);
+    assert.deepEqual((await get()).crsBytes.bytes, FILE);
   });
 
   void it('stops trying when nothing arrives at all', async () => {
