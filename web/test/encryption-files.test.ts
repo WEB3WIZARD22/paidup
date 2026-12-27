@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, it } from 'node:test';
 
 import { getEncryptionFiles } from '../src/encryption-files.ts';
+import { OUR_COPY } from '../src/our-copy.ts';
 
 const FILE = Uint8Array.from({ length: 1_000_000 }, (_, index) => index % 251);
 const KEY = FILE.slice(0, 10);
@@ -35,6 +37,9 @@ void describe('the encryption files', () => {
   let listFails: number;
   let downNow: number;
   let mostAtOnce: number;
+  let emptyStore: () => void;
+  /** What our own website sends for its copy. */
+  let ours: () => Response;
 
   beforeEach((t) => {
     asked = [];
@@ -44,7 +49,12 @@ void describe('the encryption files', () => {
     listFails = 0;
     downNow = 0;
     mostAtOnce = 0;
+    ours = () => assert.fail('asked for our copy');
+    LIST.response.crs[2048].dataId = '2';
     const saved = new Map<string, Response>();
+    emptyStore = () => {
+      saved.clear();
+    };
     const store = {
       match: (url: string) => Promise.resolve(saved.get(url)?.clone()),
       put: (url: string, response: Response) => Promise.resolve(void saved.set(url, response)),
@@ -65,6 +75,7 @@ void describe('the encryption files', () => {
         }
         return Response.json(LIST);
       }
+      if (url === OUR_COPY.path) return ours();
       const file = url.endsWith('key') ? KEY : FILE;
       if (options.method === 'HEAD') return new Response(null, { headers: { 'content-length': String(file.length) } });
       downNow += 1;
@@ -110,6 +121,43 @@ void describe('the encryption files', () => {
     listFails = 2;
     assert.deepEqual((await get()).crsBytes.bytes, FILE);
     assert.equal(asked.filter((line) => line.includes('keyurl')).length, 3);
+  });
+
+  void it('uses our own copy when it is right, and Zama’s file when anything is wrong with it', async (t) => {
+    const real = { ...OUR_COPY };
+    t.after(() => Object.assign(OUR_COPY, real));
+    LIST.response.crs[2048].dataId = OUR_COPY.id;
+    const sha256 = createHash('sha256').update(FILE).digest('hex');
+    Object.assign(OUR_COPY, { size: FILE.length, sha256 });
+    const fromZama = () => asked.filter((line) => line.startsWith('GET https://files/crs')).length;
+
+    const damaged = FILE.slice();
+    damaged[500_000] ^= 1;
+    const wrong: Record<string, () => Response> = {
+      missing: () => new Response('', { status: 404 }),
+      damaged: () => new Response(damaged),
+      short: () => new Response(FILE.slice(1)),
+      long: () => new Response(Uint8Array.from([...FILE, 1])),
+      'the home page': () => new Response('<!doctype html>'),
+      'a lost connection': () => new Response(send(FILE.slice(0, 90_000), true)),
+      offline: () => {
+        throw new TypeError('no internet');
+      },
+    };
+    for (const [name, answer] of Object.entries(wrong)) {
+      asked.length = 0;
+      ours = answer;
+      emptyStore();
+      assert.deepEqual((await get()).crsBytes.bytes, FILE, name);
+      assert.equal(fromZama(), 5, name);
+    }
+
+    asked.length = 0;
+    ours = () => new Response(send(FILE, false));
+    emptyStore();
+    assert.deepEqual((await get()).crsBytes.bytes, FILE);
+    assert.equal(fromZama(), 0);
+    assert.equal(progress.at(-1), 100);
   });
 
   void it('stops trying when nothing arrives at all', async () => {
