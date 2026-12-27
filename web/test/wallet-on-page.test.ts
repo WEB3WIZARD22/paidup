@@ -125,7 +125,18 @@ for (const { name, page, dearest } of PAGES) {
       await pause();
       await until(help);
     }
-    assert.match(main.textContent, /Copy my address/);
+    // Whoever sends the test BNB pastes this, so it has to be the address of this wallet.
+    const copied: string[] = [];
+    const writeText = (text: string) => Promise.resolve(void copied.push(text));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    await act(async () => {
+      const button = [...main.querySelectorAll('button')].find(({ textContent }) => textContent === 'Copy my address');
+      assert.ok(button);
+      button.click();
+      await wait(20);
+    });
+    assert.deepEqual(copied, [ACCOUNT]);
+    assert.match(main.textContent, /Address copied/);
     assert.ok(main.querySelector('.fee-help a[href^="https://docs.bnbchain.org/"]'));
     // This is what the help tells people to ask for.
     money = parseEther('0.001');
