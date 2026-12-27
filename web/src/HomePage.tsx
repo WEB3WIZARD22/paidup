@@ -1,55 +1,30 @@
-import { type SubmitEvent, useState } from 'react';
-import { isAddress } from 'viem';
+import { type SubmitEvent, useEffect, useRef, useState } from 'react';
 
 import { Seal } from './art.tsx';
+import { pageFor } from './pasted-link.ts';
 
 /** A whole pay period that we ran on BNB testnet, from the first offer until it closed. */
 const EXAMPLE = '0x09dBa47Ef244524D2769e0F91e820750Ec60474a';
 
 export function HomePage({ wrongLink }: { wrongLink: boolean }) {
-  const [text, setText] = useState('');
-  const [problem, setProblem] = useState(
-    wrongLink ? 'That link does not lead to a project. Try its address here.' : '',
-  );
-
-  function check(event: SubmitEvent) {
-    event.preventDefault();
-    const address = text.trim();
-    if (isAddress(address, { strict: false })) window.location.assign(`/pay/${address}`);
-    else setProblem('An address starts with 0x and has 40 more letters and numbers.');
-  }
-
   return (
     <>
       <section className="hero funded home">
         <div className="wrap hero-columns">
           <div className="hero-words">
-            <h1>Is the pay really there?</h1>
+            <h1>Know the pay is there</h1>
             <p className="meaning">
-              See whether a project has locked its team’s pay, without seeing what anyone earns.
+              PaidUp locks a team’s pay before the work starts. Anyone can check that the money is there, but not what
+              each person earns.
             </p>
-            <form onSubmit={check} noValidate>
-              <label htmlFor="address">Contract address of the project</label>
-              <div className="form-row">
-                <input
-                  id="address"
-                  value={text}
-                  onChange={(event) => {
-                    setText(event.target.value);
-                    setProblem('');
-                  }}
-                  placeholder="0x"
-                  autoComplete="off"
-                  spellCheck={false}
-                  aria-invalid={problem !== ''}
-                  aria-describedby="address-problem"
-                />
-                <button type="submit">Check the pay</button>
-              </div>
-              <p id="address-problem" className="problem" role="alert">
-                {problem}
-              </p>
-            </form>
+            <div className="form-row">
+              <a className="button" href="/employer">
+                Pay a team
+              </a>
+              <a className="button plain" href="#check">
+                Check a project
+              </a>
+            </div>
             <a className="example" href={`/pay/${EXAMPLE}`}>
               See a finished example
             </a>
@@ -59,8 +34,91 @@ export function HomePage({ wrongLink }: { wrongLink: boolean }) {
           </div>
         </div>
       </section>
+      <Start />
+      <Check wrongLink={wrongLink} />
       <HowItWorks />
     </>
+  );
+}
+
+function Start() {
+  return (
+    <section className="wrap start">
+      <h2>Where do you start?</h2>
+      <div className="start-choices">
+        <div>
+          <h3>You pay a team</h3>
+          <p>Add your workers and their tasks, lock the money, and share a page that proves it.</p>
+          <a className="button-link" href="/employer">
+            Pay a team
+          </a>
+        </div>
+        <div>
+          <h3>You work for a project</h3>
+          <p>Your employer sends you a private link. It shows your own pay and tasks, before you accept.</p>
+          <a className="button-link" href="#check">
+            Open my link
+          </a>
+        </div>
+        <div>
+          <h3>You want to check a project</h3>
+          <p>See if a team’s pay is really locked. You do not need a wallet or an account.</p>
+          <a className="button-link" href="#check">
+            Check a project
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** One box for every link that people get, so nobody has to know what a contract address is. */
+function Check({ wrongLink }: { wrongLink: boolean }) {
+  const [text, setText] = useState('');
+  const [problem, setProblem] = useState(wrongLink ? 'That link does not lead to a project. Try it again here.' : '');
+  const section = useRef<HTMLElement>(null);
+
+  // The browser looks for #check before this page is drawn, so it cannot go there by itself.
+  useEffect(() => {
+    if (wrongLink || window.location.hash === '#check') section.current?.scrollIntoView();
+  }, [wrongLink]);
+
+  function open(event: SubmitEvent) {
+    event.preventDefault();
+    const page = pageFor(text);
+    if (page) window.location.assign(page);
+    else setProblem('Paste the whole link you got, or an address that starts with 0x.');
+  }
+
+  return (
+    <section id="check" className="check" ref={section}>
+      <div className="wrap">
+        <h2>Open a project or your own pay</h2>
+        <form onSubmit={open} noValidate>
+          <label htmlFor="address">Paste the link you got, or the project’s contract address</label>
+          <div className="form-row">
+            <input
+              id="address"
+              value={text}
+              onChange={(event) => {
+                setText(event.target.value);
+                setProblem('');
+              }}
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={problem !== ''}
+              aria-describedby="address-problem"
+            />
+            <button type="submit" className="main-button">
+              Open
+            </button>
+          </div>
+          <p id="address-problem" className="problem" role="alert">
+            {problem}
+          </p>
+        </form>
+      </div>
+    </section>
   );
 }
 
