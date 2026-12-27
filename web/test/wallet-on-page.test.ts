@@ -39,7 +39,7 @@ mock.method(globalThis, 'fetch', (_url: string, { body }: { body: string }) => {
   const { id, params } = JSON.parse(body) as { id: number; params: [{ data: Hex }] };
   const { args } = decodeFunctionData({ abi: multicall3Abi, data: params[0].data });
   const isBalance = toFunctionSelector('getEthBalance(address)');
-  const result = (args as [{ callData: Hex }[]])[0].map(({ callData }) =>
+  const result = (args as readonly [readonly { callData: Hex }[]])[0].map(({ callData }) =>
     callData.startsWith(isBalance) ? { success: true, returnData } : { success: false, returnData: '0x' as const },
   );
   const answer = encodeFunctionResult({ abi: multicall3Abi, functionName: 'aggregate3', result });
