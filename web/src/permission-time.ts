@@ -5,6 +5,8 @@ export const PERMISSION_LASTS = 24 * 60 * 60;
 const SPARE = 5 * 60;
 /** The background worker uses this as the reason when no permission can work. */
 export const WRONG_CLOCK = 'WrongClock';
+/** The page uses this as the reason when the background worker could not even start. */
+export const NOT_LOADED = 'NotLoaded';
 
 /**
  * When a permission starts, and how long it can be used. Zama's service compares it with the real time, but Zama's kit
@@ -24,5 +26,10 @@ export function problemWords(reason: string) {
   if (reason.includes(WRONG_CLOCK) || wrongTime.test(reason)) {
     return 'Your device shows the wrong time. Set the right date and time on it, then try again.';
   }
+  // The service did answer, so this is never the user's internet.
+  if (/readiness_check_timed_out|not ready for decryption/i.test(reason)) {
+    return 'Zama’s service cannot open this number yet. It is not your internet. Everything you confirmed is saved, so do not send it again. Wait a few minutes, then refresh the page.';
+  }
+  if (reason.includes(NOT_LOADED)) return 'A part of this page did not load. Refresh the page, then try again.';
   return 'Zama’s encryption service did not answer. Check your internet, then try again.';
 }

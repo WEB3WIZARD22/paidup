@@ -5,6 +5,9 @@ import { progress } from './pay-period.ts';
 import { linesOf, webLink } from './task-notes.ts';
 import { walletProblem } from './use-wallet.ts';
 
+/** Some browsers do not bring the wallet to the front, and then a page looks stuck. */
+export const CONFIRM = 'Confirm it in your wallet. If it does not open by itself, open it yourself.';
+
 /** Runs something that needs the wallet, and shows what went wrong if it fails. */
 export function useAsking() {
   const [asking, setAsking] = useState(false);
@@ -30,7 +33,7 @@ export function useSending(refresh: () => void) {
   const { asking, problem, ask } = useAsking();
   const send = (work: (onSent: () => void) => Promise<string>) => {
     ask(async () => {
-      setStatus('Confirm it in your wallet…');
+      setStatus(CONFIRM);
       let result = '';
       try {
         result = await work(() => {

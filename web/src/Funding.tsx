@@ -16,9 +16,9 @@ import {
   unlockPay,
 } from './chain.ts';
 import { readDollars, writeDollars } from './dollars.ts';
-import { type Box, hide, open, openAnswer } from './encryption.ts';
+import { type Box, gettingReady, hide, open, openAnswer, prepareOpening } from './encryption.ts';
 import { type Money, type Opened, inside, lockProblem, money, totalPay, whyNotCheck } from './money.ts';
-import { Field, useAsking } from './parts.tsx';
+import { CONFIRM, Field, useAsking } from './parts.tsx';
 import { Badge, type PayPeriod, isTooLate } from './pay-period.ts';
 import { notCollected, whyNotClose } from './payday.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
@@ -38,6 +38,7 @@ export function Funding({ period, connection, refresh }: Props) {
   const [status, setStatus] = useState('');
   const { asking, problem, ask } = useAsking();
 
+  useEffect(prepareOpening, []);
   useEffect(() => {
     // Every new reading of the pay period also looks at the balance again.
     readBalanceBox(account).then(setBalanceBox, () => undefined);
@@ -92,7 +93,9 @@ export function Funding({ period, connection, refresh }: Props) {
 
   const showAmounts = () => {
     run(async () => {
-      setStatus('Your wallet will ask you to sign. This is free. Opening the amounts takes a few seconds…');
+      setStatus(
+        'Your wallet will ask you to sign. This is free. Opening the amounts can take a minute on slow internet…',
+      );
       const balance = await readBalanceBox(account);
       setBalanceBox(balance);
       await openAll(balance);
@@ -126,9 +129,9 @@ export function Funding({ period, connection, refresh }: Props) {
       const hiding = 'Hiding the amount in your browser. This takes about 20 seconds, or longer on a phone…';
       setStatus(hiding);
       const hidden = await hide(amount, PRIVATE_DOLLAR, account, (percent) => {
-        setStatus(percent < 100 ? `Getting the encryption ready, only the first time: ${String(percent)}%` : hiding);
+        setStatus(percent < 100 ? gettingReady(percent) : hiding);
       });
-      setStatus('The amount is hidden. Your wallet will now ask you to confirm.');
+      setStatus(`The amount is hidden. ${CONFIRM}`);
       const block = await lockPay(connection, contract, hidden, sent);
       setStatus('Making sure the money arrived…');
       const box = await readLockedBox(contract, block);
@@ -163,7 +166,7 @@ export function Funding({ period, connection, refresh }: Props) {
 
   const takeBack = () => {
     run(async () => {
-      setStatus('Confirm it in your wallet…');
+      setStatus(CONFIRM);
       await unlockPay(connection, contract, sent);
       setTyped(undefined);
       return 'All the locked money is back in your wallet.';
@@ -172,7 +175,7 @@ export function Funding({ period, connection, refresh }: Props) {
 
   const close = () => {
     run(async () => {
-      setStatus('Confirm it in your wallet…');
+      setStatus(CONFIRM);
       await closePayPeriod(connection, contract, sent);
       // No amount, because a late worker can collect just before this arrives.
       return 'The pay period is closed. What was left is back in your wallet.';

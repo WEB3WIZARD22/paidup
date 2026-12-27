@@ -16,6 +16,13 @@ const { Collect } = (await load('Collect.tsx')) as typeof Collecting;
 const { Funding } = (await load('Funding.tsx')) as typeof Closing;
 const { YourOffer } = (await load('WorkerPage.tsx')) as typeof WorkerSide;
 
+/** The pages already start the encryption in the background. Nothing in these tests is encrypted. */
+class PretendWorker extends EventTarget {
+  postMessage = () => undefined;
+  terminate = () => undefined;
+}
+Object.assign(globalThis, { Worker: PretendWorker });
+
 // Nobody answers in these tests, so what is sent stays on its way.
 const fetch = mock.method(globalThis, 'fetch', () => new Promise(() => undefined));
 // The website gives up after 10 seconds. The tests do not have to wait for that.

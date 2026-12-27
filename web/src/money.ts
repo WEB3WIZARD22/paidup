@@ -32,9 +32,11 @@ export function money(period: PayPeriod, balanceBox: Hex | undefined, opened: Op
 }
 
 /** Why the pay cannot be checked yet, or `undefined` if it can. */
-export function whyNotCheck({ acceptedCount, badge, workers }: PayPeriod) {
+export function whyNotCheck({ acceptedCount, badge, lockedBox, workers }: PayPeriod) {
   if (workers.length === 0) return 'Add your workers first.';
   if (acceptedCount < workers.length) return 'You can check the pay once every worker has accepted.';
+  // The answer could only be no, and both steps cost a fee.
+  if (/^0x0*$/.test(lockedBox)) return 'Lock the money first.';
   if (badge !== 0) return 'The pay was checked. Lock more money or change the team to check it again.';
   return undefined;
 }
