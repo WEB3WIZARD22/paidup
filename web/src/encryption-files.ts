@@ -5,6 +5,8 @@ import type { FetchFheEncryptionKeyBytesReturnType as EncryptionFiles } from '@f
 import { OUR_COPY } from './our-copy.ts';
 
 const STORE = 'paidup-encryption-files';
+/** What the kit calls its error when a file is not the one on the blockchain. A lost connection has another name. */
+const REFUSED = 'FheEncryptionKeyVerificationError';
 const CRS_CAPACITY = 2048 as EncryptionFiles['crsBytes']['capacity'];
 const TRIES_WITHOUT_PROGRESS = 5;
 const LONGEST_SILENCE = 30_000;
@@ -131,6 +133,11 @@ async function getFile({ dataId, urls }: FileInfo, onProgress: OnProgress = () =
   const bytes = (await ourCopy(dataId, onProgress)) ?? (await download(urls[0], onProgress));
   await store?.put(urls[0], new Response(bytes)).catch(() => undefined);
   return { id: dataId, bytes };
+}
+
+/** Throws away saved files that the kit refused, so the next try downloads them again. Good files stay. */
+export async function forgetRefusedFiles(error: unknown) {
+  if (error instanceof Error && error.name === REFUSED) await caches.delete(STORE).catch(() => undefined);
 }
 
 export async function getEncryptionFiles(
