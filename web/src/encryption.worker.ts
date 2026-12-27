@@ -15,7 +15,7 @@ import {
   loadKmsLib,
   loadKmsWasmBase64,
 } from '../node_modules/@fhevm/sdk/_esm/wasm/tkms/loadKmsLib.js';
-import { getEncryptionFiles, persistently } from './encryption-files.ts';
+import { forgetRefusedFiles, getEncryptionFiles, persistently } from './encryption-files.ts';
 import type { FromWorker, Job, ToWorker } from './encryption.ts';
 import { inGroups } from './groups.ts';
 import { PERMISSION_LASTS, WRONG_CLOCK, permissionTime } from './permission-time.ts';
@@ -70,7 +70,11 @@ function failedStart(error: unknown): never {
 }
 
 let hiding: ReturnType<typeof startHiding> | undefined;
-const getReadyToHide = () => (hiding ??= startHiding().catch(failedStart));
+const getReadyToHide = () =>
+  (hiding ??= startHiding().catch(async (error: unknown) => {
+    await forgetRefusedFiles(error);
+    return failedStart(error);
+  }));
 
 /** Opening only needs a small program. */
 async function startOpening() {
