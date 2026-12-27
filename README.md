@@ -7,7 +7,8 @@
 PaidUp lets a Web3 project lock its workers' pay before the work starts. Anyone can check that the pay is fully funded,
 but only the employer and the worker can see what that worker earns.
 
-Try it at [paidup.emmanuelayanleye.com](https://paidup.emmanuelayanleye.com) with free test tokens.
+Try it at [paidup.emmanuelayanleye.com](https://paidup.emmanuelayanleye.com) with free test tokens, or look at a
+[finished pay period](https://paidup.emmanuelayanleye.com/pay/0xb7743F451E525d2ad3B0C45baCd2CBd07d60D36F).
 
 It is our entry for the Zama track of the
 [BNB Privacy Hackathon](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon).
@@ -52,10 +53,11 @@ flowchart LR
     F --> G[Leftovers return to employer]
 ```
 
-1. The employer creates a pay period with a payday, which is the last day to send proof, and a time to collect.
+1. The employer creates a pay period with a payday and a time to collect. Each task needs its first proof by payday.
 2. Each worker decrypts their own offer, checks the tasks and accepts or declines.
 3. The employer locks confidential test dollars. The contract counts the amount that arrived, not the amount promised.
-4. Anyone can call `checkFunding`. The contract compares the locked amount with the total pay while both stay encrypted.
+4. Once every worker has accepted, anyone can call `checkFunding`. The contract compares the locked amount with the
+   total pay while both stay encrypted.
 5. Once the result is published as fully funded, the employer can no longer withdraw, change an offer or remove a worker.
    This must happen at least 3 days before payday, so there is time to work.
 6. Workers submit proof for each task, and the employer approves it or objects. If they cannot agree, the pay for that
@@ -65,11 +67,14 @@ flowchart LR
 
 ### Review deadlines
 
-| Event                | Time to respond                   | If nobody responds                 |
-| -------------------- | --------------------------------- | ---------------------------------- |
-| Worker submits proof | Employer: 3 days                  | The task is approved               |
-| Employer objects     | Worker: 2 days to fix or disagree | The task is not paid               |
-| Payday passes        | Worker: 1 week to 1 year          | The employer can take the pay back |
+| Event                | Time to respond                     | If nobody responds                 |
+| -------------------- | ----------------------------------- | ---------------------------------- |
+| Worker submits proof | Employer: 3 days                    | The task is approved               |
+| Employer objects     | Worker: 2 days to fix or disagree   | The task is not paid               |
+| Payday passes        | Worker: 1 week to 1 year to collect | The employer can take the pay back |
+
+A task with no proof by payday is not paid. After an objection, the worker can still send a fix after payday, within
+the 2 days.
 
 A worker can send new proof for a task at most twice. If they disagree with an objection, the contract splits that
 task's pay in half right away. This is final, and no person decides it.
@@ -111,15 +116,16 @@ A pay period can have up to 50 workers, with up to 50 tasks each.
 
 ## Website
 
-| Page              | For       | What it does                                                          |
-| ----------------- | --------- | --------------------------------------------------------------------- |
-| `/`               | Everyone  | Explains PaidUp and opens any link or contract address                |
-| `/pay/<address>`  | Everyone  | Shows the badge, the progress and the employer's history              |
-| `/employer`       | Employers | Creates pay periods, adds workers, locks pay, reviews work and closes |
-| `/work/<address>` | Workers   | Opens their own pay, accepts, sends proof and collects                |
+| Page                  | For       | What it does                                                    |
+| --------------------- | --------- | --------------------------------------------------------------- |
+| `/`                   | Everyone  | Explains PaidUp and opens any link or contract address          |
+| `/pay/<address>`      | Everyone  | Shows the badge, the progress and the employer's history        |
+| `/employer`           | Employers | Creates pay periods and lists them                              |
+| `/employer/<address>` | Employers | Adds workers, locks pay, reviews work and closes the pay period |
+| `/work/<address>`     | Workers   | Opens their own pay, accepts, sends proof and collects          |
 
 Pay is encrypted in the browser before it is sent. We run no server or database. Employers and workers need a browser
-wallet such as MetaMask on BNB testnet. The public page needs no wallet.
+wallet such as MetaMask on BNB testnet, with a little free test BNB for the fees. The public page needs no wallet.
 
 ## Getting started
 
@@ -173,7 +179,7 @@ The testnet run pauses until payday, a little over 3 days later. Run the same co
 
 | Contract                                         | Network     | Address                                                                                                                        |
 | ------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [`PaidUpFactory`](contracts/PaidUpFactory.sol)   | BNB testnet | See [`factory.ts`](web/src/factory.ts)                                                                                         |
+| [`PaidUpFactory`](contracts/PaidUpFactory.sol)   | BNB testnet | [`0x46b1d5f760fb9c01d299994ee61ed12eb1da27e1`](https://testnet.bscscan.com/address/0x46b1d5f760fb9c01d299994ee61ed12eb1da27e1) |
 | [`PaidUpBadge`](contracts/PaidUpBadge.sol)       | BNB testnet | [`0xcfadb7363db4dced436536a2d1e84e90dafbef2c`](https://testnet.bscscan.com/address/0xcfadb7363db4dced436536a2d1e84e90dafbef2c) |
 | cUSDCMock, the only token `PaidUp` accepts there | BNB testnet | [`0xbD875FBC6048461f703691793049Da082CeF9e78`](https://testnet.bscscan.com/address/0xbD875FBC6048461f703691793049Da082CeF9e78) |
 
@@ -202,6 +208,8 @@ Known limitations:
 
 - Wrapping normal tokens into confidential ones is public, so an exact amount could hint at the pay. The website always
   wraps the same amount for everyone.
+- Turning confidential tokens back into normal ones is public too. If a worker does this with their pay, everyone can see
+  the amount.
 - The percentage of work approved is public, although the pay is not.
 - The contract does not know who did good work. A worker can send bad proof and disagree to get half, and an employer can
   object to good work to pay only half. The website shows an employer's earlier disputes to every worker.
@@ -235,7 +243,8 @@ Never commit private keys, passwords or `.env` files.
 
 ## License
 
-Released under the [BSD-3-Clause-Clear](LICENSE) license.
+Released under the [BSD-3-Clause-Clear](LICENSE) license, except the files in [`contracts/`](contracts), which are under
+the MIT license.
 
 PaidUp started from the [Zama Hardhat template](https://github.com/zama-ai/fhevm-hardhat-template) and uses
 [OpenZeppelin Confidential Contracts](https://github.com/OpenZeppelin/openzeppelin-confidential-contracts).
