@@ -1,4 +1,7 @@
 // Shows a part of the website in a pretend browser, so a test can read it and press its buttons.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -12,14 +15,20 @@ Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVI
 const { createRoot } = await import('react-dom/client');
 
 // Node cannot read .tsx files by itself, so Vite does it, like it does for the website.
+// Test files run at the same time, so each one gets a folder of its own. In a shared one, they get in each other's way.
+const cacheDir = mkdtempSync(join(tmpdir(), 'paidup-test-'));
 const vite = await createServer({
   root: fileURLToPath(new URL('..', import.meta.url)),
+  cacheDir,
   appType: 'custom',
   logLevel: 'error',
   optimizeDeps: { noDiscovery: true },
   server: { middlewareMode: true, ws: false },
 });
-after(() => vite.close());
+after(async () => {
+  await vite.close();
+  rmSync(cacheDir, { recursive: true, force: true, maxRetries: 5 });
+});
 
 export const load = (file: string) => vite.ssrLoadModule(`/src/${file}`);
 

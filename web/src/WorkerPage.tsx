@@ -30,7 +30,7 @@ export function WorkerPage({ address }: { address: Address }) {
     <WithWallet
       title="See your own pay"
       text="Connect the wallet you gave your employer. Only that wallet can open your pay."
-      fees={parseEther('0.00003')}
+      fees={parseEther('0.0003')}
     >
       {(connection) => (
         <WithPayPeriod address={address}>
