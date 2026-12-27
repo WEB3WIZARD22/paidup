@@ -1,14 +1,14 @@
 {
-  "name": "fhevm-hardhat-template",
+  "name": "paidup",
   "version": "0.0.0",
-  "description": "Hardhat v3 based template for developing FHEVM Solidity smart contracts",
+  "description": "Lock a team's pay before the work starts. Anyone can check that it is fully funded, but not what anyone earns.",
   "private": true,
   "license": "BSD-3-Clause-Clear",
   "type": "module",
-  "homepage": "https://github.com/zama-ai/fhevm-hardhat-template",
+  "homepage": "https://paidup.emmanuelayanleye.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zama-ai/fhevm-hardhat-template.git"
+    "url": "git+https://github.com/WEB3WIZARD22/paidup.git"
   },
   "keywords": [
     "fhevm",
