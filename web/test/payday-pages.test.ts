@@ -7,6 +7,7 @@ import { zeroHash } from 'viem';
 
 import type * as Collecting from '../src/Collect.tsx';
 import type * as Closing from '../src/Funding.tsx';
+import type * as Review from '../src/ReviewTask.tsx';
 import type * as WorkerSide from '../src/WorkerPage.tsx';
 import { type PayPeriod, TaskStatus, type Worker } from '../src/pay-period.ts';
 import type { Connection } from '../src/use-wallet.ts';
@@ -14,10 +15,16 @@ import { load, openPage } from './page.ts';
 
 const { Collect } = (await load('Collect.tsx')) as typeof Collecting;
 const { Funding } = (await load('Funding.tsx')) as typeof Closing;
+const { ReviewTask } = (await load('ReviewTask.tsx')) as typeof Review;
 const { YourOffer } = (await load('WorkerPage.tsx')) as typeof WorkerSide;
 
 /** The pages already start the encryption in the background. Nothing in these tests is encrypted. */
+const workers: PretendWorker[] = [];
 class PretendWorker extends EventTarget {
+  constructor() {
+    super();
+    workers.push(this);
+  }
   postMessage = () => undefined;
   terminate = () => undefined;
 }
@@ -181,4 +188,59 @@ void it('warns the employer that late workers lose their pay', async () => {
   assert.equal(buttonIn(main, /^Close the pay period$/).disabled, false);
   assert.match(main.textContent, /2 workers have not collected everything they earned/);
   assert.doesNotMatch((await closing(payday, { collected: 4000 })).textContent, /not collected/);
+});
+
+const hasButton = (main: HTMLElement, words: RegExp) =>
+  [...main.querySelectorAll('button')].some(({ textContent }) => words.test(textContent));
+
+void it('offers the proof form only while the contract still takes new proof', async () => {
+  for (const [resent, allowed] of [
+    [1, true],
+    [2, false],
+  ] as const) {
+    const tasks = [chainTask(TaskStatus.Approved), { ...chainTask(TaskStatus.Objected), resent }];
+    const { main } = await workerPage({ ...sentBack, tasks }, agreed);
+    assert.equal(hasButton(main, /^Send proof$/), allowed, `after ${String(resent)} times`);
+    assert.ok(hasButton(main, /^I disagree with the employer$/));
+  }
+});
+
+void it('tells the employer what the worker can still do after this objection', async () => {
+  for (const [resent, words] of [
+    [1, /The worker can fix it, or disagree\./],
+    [2, /already sent new proof twice, so now they can only disagree\./],
+  ] as const) {
+    const { main, show } = openPage();
+    const tasks = [{ ...chainTask(TaskStatus.Submitted), resent }];
+    const task = { period, worker: { ...worker, tasks }, index: 0, doneWhen: undefined, connection, refresh };
+    await show(createElement(ReviewTask, task));
+    await act(async () => {
+      buttonIn(main, /^Send back$/).click();
+      await Promise.resolve();
+    });
+    assert.match(main.textContent, words);
+  }
+});
+
+void it('offers "Check the pay" until 3 days before payday, and not one second longer', async () => {
+  for (const [now, allowed] of [
+    [payday - 3 * DAY, true],
+    [payday - 3 * DAY + 1, false],
+  ] as const) {
+    const { main, show } = openPage();
+    const notStarted = { ...period, now, started: false, badge: 0 } as PayPeriod;
+    await show(createElement(Funding, { period: notStarted, connection, refresh }));
+    assert.equal(hasButton(main, /^Check the pay$/), allowed);
+    assert.equal(main.textContent.includes('can no longer start'), !allowed);
+  }
+});
+
+void it('already gets ready to open amounts when a worker or an employer opens the page', async () => {
+  for (const openIt of [() => workerPage(sentBack), () => closing(payday, {})]) {
+    // This one stops working, so the next page has to start a new one.
+    workers.at(-1)?.dispatchEvent(new MessageEvent('message', { data: { broken: true } }));
+    const before = workers.length;
+    await openIt();
+    assert.equal(workers.length, before + 1);
+  }
 });

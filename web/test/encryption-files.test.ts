@@ -15,11 +15,14 @@ const LIST = {
 };
 
 /** Sends these bytes, and then loses the connection if `breaks` is true. */
-function send(bytes: Uint8Array, breaks: boolean) {
+function send(bytes: Uint8Array, breaks: boolean, gaveUp = () => false) {
   let at = 0;
   return new ReadableStream({
-    pull(controller) {
-      if (at < bytes.length) controller.enqueue(bytes.slice(at, (at += 30_000)));
+    async pull(controller) {
+      // The pieces take turns, like on a real connection.
+      await new Promise((resolve) => setImmediate(resolve));
+      if (gaveUp()) controller.error(new DOMException('gave up', 'AbortError'));
+      else if (at < bytes.length) controller.enqueue(bytes.slice(at, (at += 30_000)));
       else if (breaks) controller.error(new TypeError('connection lost'));
       else controller.close();
     },
@@ -33,6 +36,16 @@ void describe('the encryption files', () => {
   let losses: number;
   /** True if a lost connection brings nothing at all. */
   let silent: boolean;
+  /** True if the server ends a piece halfway as if it were complete, instead of losing the connection. */
+  let quietly: boolean;
+  /** How many times the server does not say how big a file is. */
+  let sizeHidden: number;
+  /** The big file. */
+  let crs: Uint8Array;
+  /** Every piece except the first one waits for this. */
+  let held: Promise<void> | undefined;
+  /** The waits of 30 seconds, on a clock that only moves when a slow piece arrives. */
+  let slowClock: { now: number; waits: Map<number, { at: number; run: () => void }> } | undefined;
   /** How many times asking for the list of files fails first. */
   let listFails: number;
   let downNow: number;
@@ -46,6 +59,11 @@ void describe('the encryption files', () => {
     progress = [];
     losses = 0;
     silent = false;
+    quietly = false;
+    sizeHidden = 0;
+    crs = FILE;
+    held = undefined;
+    slowClock = undefined;
     listFails = 0;
     downNow = 0;
     mostAtOnce = 0;
@@ -60,11 +78,18 @@ void describe('the encryption files', () => {
       put: (url: string, response: Response) => Promise.resolve(void saved.set(url, response)),
     };
     Object.defineProperty(globalThis, 'caches', { value: { open: () => Promise.resolve(store) }, configurable: true });
-    const { setTimeout: realSetTimeout } = globalThis;
+    const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = globalThis;
+    let lastWait = 0;
     const { mock } = t as unknown as { mock: typeof import('node:test').mock };
-    mock.method(globalThis, 'setTimeout', (run: () => void, wait = 0) =>
-      realSetTimeout(run, Math.min(wait, 500) / 100),
-    );
+    mock.method(globalThis, 'setTimeout', (run: () => void, wait = 0) => {
+      if (!slowClock || wait < 30_000) return realSetTimeout(run, Math.min(wait, 500) / 100);
+      slowClock.waits.set((lastWait += 1), { at: slowClock.now + wait, run });
+      return lastWait;
+    });
+    mock.method(globalThis, 'clearTimeout', (timer: NodeJS.Timeout | number) => {
+      if (typeof timer === 'number') slowClock?.waits.delete(timer);
+      else realClearTimeout(timer);
+    });
     mock.method(globalThis, 'fetch', async (url: string, options: RequestInit = {}) => {
       const range = new Headers(options.headers).get('range');
       asked.push(`${options.method ?? 'GET'} ${url} ${range ?? 'whole'}`);
@@ -76,21 +101,39 @@ void describe('the encryption files', () => {
         return Response.json(LIST);
       }
       if (url === OUR_COPY.path) return ours();
-      const file = url.endsWith('key') ? KEY : FILE;
+      const file = url.endsWith('key') ? KEY : crs;
+      if (options.method === 'HEAD' && sizeHidden > 0) {
+        sizeHidden -= 1;
+        return new Response(null);
+      }
       if (options.method === 'HEAD') return new Response(null, { headers: { 'content-length': String(file.length) } });
       downNow += 1;
       mostAtOnce = Math.max(mostAtOnce, downNow);
       await new Promise((resolve) => setImmediate(resolve));
       downNow -= 1;
       const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(range ?? '') ?? assert.fail(`no range for ${url}`);
+      if (file === crs && from !== '0') await held;
       const bytes = file.slice(Number(from), Number(to) + 1);
-      const breaks = file === FILE && losses > 0;
+      const breaks = file === crs && losses > 0 && !(held && from !== '0');
       if (breaks) losses -= 1;
-      return new Response(send(breaks ? bytes.slice(0, silent ? 0 : bytes.length / 2) : bytes, breaks), {
-        status: 206,
-      });
+      const part = breaks ? bytes.slice(0, silent ? 0 : bytes.length / 2) : bytes;
+      return new Response(
+        send(part, breaks && !quietly, () => passTime(options.signal)),
+        { status: 206 },
+      );
     });
   });
+  /** Moves the slow clock 2 seconds for every bit that arrives, and says if the page gave up on this piece. */
+  function passTime(signal?: AbortSignal | null) {
+    if (!slowClock) return false;
+    slowClock.now += 2_000;
+    for (const [id, { at, run }] of slowClock.waits) {
+      if (at > slowClock.now) continue;
+      slowClock.waits.delete(id);
+      run();
+    }
+    return signal?.aborted === true;
+  }
   const get = () => getEncryptionFiles('https://zama', 97, (percent) => progress.push(percent));
 
   void it('downloads in pieces, a few at the same time, and nothing the second time', async () => {
@@ -158,6 +201,50 @@ void describe('the encryption files', () => {
     assert.deepEqual((await get()).crsBytes.bytes, FILE);
     assert.equal(fromZama(), 0);
     assert.equal(progress.at(-1), 100);
+  });
+
+  const pieces = () => asked.filter((line) => line.startsWith('GET https://files/crs'));
+
+  void it('never takes half a piece for a whole one', async () => {
+    losses = 3;
+    quietly = true;
+    assert.deepEqual((await get()).crsBytes.bytes, FILE);
+  });
+
+  void it('asks again when the server does not say how big the file is', async () => {
+    sizeHidden = 3;
+    const files = await get();
+    assert.deepEqual(files.crsBytes.bytes, FILE);
+    assert.deepEqual(files.publicKeyBytes.bytes, KEY);
+  });
+
+  void it('keeps going on a connection that drops often, as long as something arrives', async () => {
+    losses = 40;
+    assert.deepEqual((await get()).crsBytes.bytes, FILE);
+    assert.equal(pieces().length, 45);
+  });
+
+  void it('lets a slow download take minutes, as long as something arrives', async () => {
+    const clock = { now: 0, waits: new Map<number, { at: number; run: () => void }>() };
+    slowClock = clock;
+    assert.deepEqual((await get()).crsBytes.bytes, FILE);
+    assert.ok(clock.now > 60_000, `only ${String(clock.now)} milliseconds`);
+    assert.equal(pieces().length, 5);
+  });
+
+  void it('starts no new pieces after one of them failed for good', async () => {
+    crs = new Uint8Array(4_000_000);
+    losses = Infinity;
+    silent = true;
+    let release = () => assert.fail('not held');
+    held = new Promise((resolve) => {
+      release = resolve as typeof release;
+    });
+    await assert.rejects(get(), /connection lost/);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    // The first piece was tried 5 times, and the 5 pieces next to it had already started.
+    assert.equal(pieces().length, 10, pieces().join('\n'));
   });
 
   void it('stops trying when nothing arrives at all', async () => {
