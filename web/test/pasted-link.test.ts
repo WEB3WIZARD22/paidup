@@ -20,6 +20,10 @@ void it('refuses anything else', () => {
   for (const wrong of ['', 'hello', '0x12', 'https://paidup.example/', `https://a.example/other/${ADDRESS}`]) {
     assert.equal(pageFor(wrong), undefined, wrong);
   }
+  // Nothing may be missing from the address in a link, and nothing may come after it, except private words.
+  for (const end of [ADDRESS.slice(0, -1), `${ADDRESS}0`, `${ADDRESS}?utm=1`, `${ADDRESS}/more`, `${ADDRESS}#a b`]) {
+    assert.equal(pageFor(`https://paidup.example/pay/${end}`), undefined, end);
+  }
   // Only the part after the website's name is used, so a link can never lead to another website.
   assert.equal(pageFor(`https://bad.example/pay/${ADDRESS}`), `/pay/${ADDRESS}`);
 });
