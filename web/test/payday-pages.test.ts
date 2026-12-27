@@ -105,28 +105,28 @@ const chainTask = (status: number) => ({
 });
 const sentBack = { ...worker, collectBy: 0, tasks: [chainTask(TaskStatus.Approved), chainTask(TaskStatus.Objected)] };
 
-async function workerPage(now: number, known: { worker?: Worker; tasks?: typeof agreed } = {}) {
+async function workerPage(first: Worker, tasks?: typeof agreed) {
   const page = openPage();
-  const showAt = (moment: number) => {
-    const rest = { texts: [], unclear: false, madeFor: undefined, stale: false, tasks: undefined, worker, ...known };
-    return page.show(createElement(YourOffer, { ...rest, period: { ...period, now: moment }, connection, refresh }));
+  const showAs = (worker: Worker) => {
+    const rest = { texts: [], unclear: false, madeFor: undefined, stale: false, tasks };
+    return page.show(createElement(YourOffer, { ...rest, worker, period, connection, refresh }));
   };
-  await showAt(now);
-  return { main: page.main, showAt };
+  await showAs(first);
+  return { main: page.main, showAs };
 }
 
 void it('also lets a worker without the private link collect', async () => {
-  const { main } = await workerPage(payday);
+  const { main } = await workerPage(worker);
   assert.match(main.textContent, /does not have the words of your current offer/);
   assert.equal(buttonIn(main, /^Collect my pay$/).disabled, false);
 });
 
-void it('puts collecting above the tasks from payday on, and leaves what the worker is typing alone', async () => {
-  const { main, showAt } = await workerPage(payday - 1, { worker: sentBack, tasks: agreed });
+void it('puts collecting above the tasks once something is earned, and leaves what the worker is typing alone', async () => {
+  const { main, showAs } = await workerPage({ ...sentBack, earned: 0 }, agreed);
   const titles = () => [...main.querySelectorAll('h2')].map(({ textContent }) => textContent);
   assert.deepEqual(titles().slice(0, 1), ['Your agreement']);
   const field = main.querySelector('textarea');
-  await showAt(payday);
+  await showAs(sentBack);
   assert.deepEqual(titles().slice(0, 2), ['Collect your pay', 'Your agreement']);
   assert.equal(titles().filter((title) => title === 'Collect your pay').length, 1);
   assert.ok(field);
@@ -135,7 +135,7 @@ void it('puts collecting above the tasks from payday on, and leaves what the wor
 
 void it('warns about a task that was sent back, before and after collecting', async () => {
   for (const collected of [0, 4000]) {
-    const { main } = await workerPage(payday, { worker: { ...sentBack, collected }, tasks: agreed });
+    const { main } = await workerPage({ ...sentBack, collected }, agreed);
     assert.match(main.textContent, /Task 2 was sent back\. Answer before 31 Jan 2027, 12:00 UTC, or it is not paid/);
     document.body.append(main);
     let shown = '';
@@ -150,7 +150,7 @@ void it('warns about a task that was sent back, before and after collecting', as
 });
 
 void it('also warns without the private link, but then there is no task to go to', async () => {
-  const { main } = await workerPage(payday, { worker: sentBack });
+  const { main } = await workerPage(sentBack);
   assert.match(main.textContent, /Task 2 was sent back/);
   assert.doesNotMatch(main.textContent, /Go to task/);
 });

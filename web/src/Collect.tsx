@@ -6,7 +6,7 @@ import { writeDollars } from './dollars.ts';
 import { open } from './encryption.ts';
 import { useAsking, useSending } from './parts.tsx';
 import type { PayPeriod, Worker } from './pay-period.ts';
-import { due, firstToAnswer, yourPayday } from './payday.ts';
+import { due, firstToAnswer, yourPay } from './payday.ts';
 import type { Connection } from './use-wallet.ts';
 
 type Props = {
@@ -25,10 +25,10 @@ type Props = {
 /** Where a task is on the page. */
 export const taskId = (task: number) => `task-${String(task + 1)}`;
 
-/** Where a worker collects their pay, from payday on. */
+/** Where a worker collects their pay, as soon as a task is approved. */
 export function Collect({ period, worker, pay, covered, withTasks, connection, refresh }: Props) {
   const { asking, problem, status, send } = useSending(refresh);
-  const { title, text, canCollect } = yourPayday(period, worker);
+  const { title, text, canCollect } = yourPay(period, worker);
   const toAnswer = firstToAnswer(period, worker);
   return (
     <section className="panel answer">

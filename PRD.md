@@ -18,7 +18,7 @@ Workers cannot check beforehand whether a project has the money. Paying openly o
 
 | User | What they need |
 | --- | --- |
-| Worker (moderator, ambassador, community manager) | Know the pay is locked before starting, and collect it on payday |
+| Worker (moderator, ambassador, community manager) | Know the pay is locked before starting, and collect it as soon as the work is approved |
 | Employer (Web3 project or founder) | Attract good people without publishing salaries or the budget |
 | Public visitor | Check whether a project is fully funded |
 
@@ -47,7 +47,8 @@ Workers cannot check beforehand whether a project has the money. Paying openly o
 6. The employer approves each task, or objects with a reason. No reply in 3 days counts as approval.
 7. If there is an objection, the worker has 2 days to fix the task or reply.
 8. If they still disagree, nobody has to judge. The pay for that task is split in half right away.
-9. The worker collects their hidden pay for the approved work.
+9. The worker collects their hidden pay for a task as soon as it is approved, without waiting for payday. So a one-time job can be paid on the same day.
+10. Payday is the last day to send proof. After every task is settled and collected, the employer closes the pay period and gets back what is left.
 
 **Workers always see their own pay and tasks before they accept.** They can decline or ask for a change. They never see what other workers earn.
 
@@ -125,7 +126,7 @@ The first version needs four screens.
 - Any change to the pay list or locked money clears the badge until it is checked again.
 - The pay must be fully funded at least 3 days before payday, so workers have time to do the work.
 - The employer cannot withdraw locked pay while the period is open.
-- Each worker can collect only once per period.
+- Workers can collect as soon as a task is approved, and no part of the pay can be collected twice.
 - Leftover money returns to the employer only after every task is settled.
 - Every screen says that this is a test version using test tokens.
 
@@ -162,7 +163,7 @@ PaidUp is one set of smart contracts and one website. There is no server and no 
 | Submit proof | Worker | Records the proof’s fingerprint and starts the 3-day timer |
 | Approve or object | Employer | Settles a task or starts the 2-day reply time |
 | Disagree | Worker | Splits the pay of one task in half right away |
-| Collect | Worker | Sends the hidden pay multiplied by the approved percentage |
+| Collect | Worker | Sends the hidden pay multiplied by the approved percentage, minus what was already collected |
 | Close | Employer | Returns leftover money |
 
 ### Rules for the developer

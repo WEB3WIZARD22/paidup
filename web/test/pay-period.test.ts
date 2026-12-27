@@ -139,6 +139,16 @@ void describe('the steps', () => {
     assert.equal(steps(end).length, 5);
   });
 
+  void it('can be all done before payday', () => {
+    const paid = { ...funded, now: PAYDAY - 20 * DAY, workers: [{ ...worker, collected: 8000 }] };
+    assert.deepEqual(labels(paid).slice(2), [
+      '- Payday',
+      'x Workers collected what they earned',
+      '- The pay period closes',
+    ]);
+    assert.ok(steps({ ...paid, closed: true }).every(({ done }) => done));
+  });
+
   void it('does not claim that everyone collected when someone did not', () => {
     const end = { ...funded, closed: true, now: PAYDAY + 60 * DAY };
     assert.ok(!labels(end).some((label) => label.includes('collected what')));

@@ -9,9 +9,9 @@ import {IERC7984Receiver} from "@openzeppelin/confidential-contracts/interfaces/
 /// @title PaidUp
 /// @notice Workers accept their hidden pay, the employer locks private test dollars, and the public can see whether the
 /// pay is fully funded. Workers then submit proof of each task for the employer to review. If they disagree about a task,
-/// its pay is split in half at once, so nobody has to judge. From payday, workers collect what they earned, and the
-/// leftovers go back to the employer. Amounts are never made public, but task shares and results are. TEST VERSION: test
-/// networks only.
+/// its pay is split in half at once, so nobody has to judge. Workers collect the pay of a task as soon as it is
+/// settled, and in the end the leftovers go back to the employer. Amounts are never made public, but task shares and
+/// results are. TEST VERSION: test networks only.
 /// @dev Amounts use 6 decimals, so $1 is 1_000_000. Texts such as agreements, proof and reasons stay off the
 /// blockchain, and only their fingerprints are stored. Fingerprints are public, so the website must add a random
 /// secret to each text first. Otherwise people could guess the text and test their guess.
@@ -93,7 +93,7 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     /// @notice The private test dollar used for pay.
     IERC7984 public immutable token;
 
-    /// @notice Last moment to submit proof for a task for the first time.
+    /// @notice Last moment to submit proof for a task for the first time. Approved work can be collected before it.
     uint256 public immutable payday;
 
     /// @notice How long workers have to collect, chosen by the employer. It is counted from payday, or from the moment
@@ -158,7 +158,6 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
     error InvalidCollectionTime();
     error TooManyWorkers();
     error TooManyTasks();
-    error BeforePayday();
     error NothingToCollect();
     error AlreadyClosed();
     error TasksNotSettled();
@@ -391,10 +390,9 @@ contract PaidUp is ZamaBscConfig, IERC7984Receiver {
         _settle(task, TaskStatus.Split);
     }
 
-    /// @notice Pays the caller what they have earned so far, from payday on. If a task is settled later, the worker can
-    /// come back for that part, so a late task never holds back the rest. No part is ever paid twice.
+    /// @notice Pays the caller what they have earned so far, without waiting for payday. When another task is settled,
+    /// the worker can come back for that part, so one task never holds back the rest. No part is ever paid twice.
     function collect() external afterStart {
-        if (block.timestamp < payday) revert BeforePayday();
         if (closed) revert AlreadyClosed();
         uint256 earned = earnedBasisPoints(msg.sender);
         if (earned == collectedBasisPoints[msg.sender]) revert NothingToCollect();

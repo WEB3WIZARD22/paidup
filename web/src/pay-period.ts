@@ -107,7 +107,7 @@ export function verdict(period: PayPeriod): Verdict {
 
   if (badge === Badge.FullyFunded) {
     let meaning =
-      'All the pay for this team is already locked. Workers collect it from payday, for the work that is approved.';
+      'All the pay for this team is already locked. Workers can collect the pay for a task as soon as it is approved.';
     if (paydayPassed)
       meaning =
         'All the pay for this team was locked before the work started. Workers can now collect what they earned.';
@@ -189,13 +189,14 @@ export function steps(period: PayPeriod): Step[] {
       when: badge === Badge.NotChecked ? 'Not checked' : moment(checkedAt),
       done: started,
     },
-    { label: 'Payday', when: moment(payday), done: now >= payday },
+    // A pay period can close before payday, once every task is settled and everyone has collected.
+    { label: 'Payday', when: moment(payday), done: closed || now >= payday },
   ];
   if (!started) return list;
 
   const everyoneSettled = workers.every(({ collectBy }) => collectBy > 0);
   const everyoneCollected = everyoneSettled && workers.every(({ collected, earned }) => collected === earned);
-  if (everyoneCollected && now >= payday) {
+  if (everyoneCollected) {
     list.push({ label: 'Workers collected what they earned', when: 'Done', done: true });
   } else {
     const last = Math.max(...workers.map(({ collectBy }) => collectBy));
