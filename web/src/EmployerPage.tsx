@@ -30,7 +30,7 @@ export function EmployerPage({ address }: { address?: Address }) {
     <WithWallet
       title="Lock the pay first"
       text="Set up your team’s pay for a week or a month, and prove it is there before anyone starts work."
-      fees={parseEther(address ? '0.0001' : '0.0004')}
+      fees={parseEther('0.0005')}
     >
       {(connection) =>
         // A different wallet is a different employer, so everything starts fresh.

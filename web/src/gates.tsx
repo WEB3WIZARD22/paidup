@@ -13,7 +13,10 @@ import { type Connection, type WalletApp, useWallet } from './use-wallet.ts';
 const FREE_TEST_BNB =
   'https://docs.bnbchain.org/bnb-smart-chain/developers/faucet/#request-tbnb-via-discord-or-telegram';
 
-/** `fees` is the least test BNB that this page needs, in the smallest unit. */
+/**
+ * `fees` is the test BNB that someone needs for the most expensive step on this page, in the smallest unit. Wallets want
+ * to see more than the step costs, so it is about twice as much.
+ */
 type WithWalletProps = {
   title: string;
   text: string;
@@ -81,7 +84,7 @@ const GetMetaMask = ({ children }: { children: ReactNode }) => (
 );
 
 function NoWallet() {
-  if (!isPhone(navigator.userAgent)) {
+  if (!isPhone(navigator)) {
     return (
       <p className="meaning">
         <strong>No wallet found.</strong> <GetMetaMask>Get MetaMask</GetMetaMask> or another wallet that supports BNB
@@ -92,7 +95,7 @@ function NoWallet() {
   const page = window.location.href;
   return (
     <>
-      <p className="meaning">On a phone, PaidUp works inside your wallet app.</p>
+      <p className="meaning">On a phone or tablet, PaidUp works inside your wallet app.</p>
       <div className="form-row">
         <a className="button" href={metaMaskLink(page)}>
           Open in MetaMask
