@@ -7,6 +7,7 @@ import { artifacts, network } from 'hardhat';
 import { encodeDeployData, formatEther } from 'viem';
 
 import { PAIDUP_FACTORY } from '../web/src/factory.js';
+import { isSameCode } from './same-code.js';
 
 const BNB_TESTNET = 97;
 const THIS_COMPUTER = 31337;
@@ -37,7 +38,8 @@ if (chainId !== BNB_TESTNET && chainId !== THIS_COMPUTER) {
   stop(`network ${String(chainId)} is not BNB testnet or this computer. Test networks only.`);
 }
 const isTestnet = chainId === BNB_TESTNET;
-if (isTestnet && (await publicClient.getCode({ address: PAIDUP_FACTORY })) === deployedBytecode) {
+const onlineCode = isTestnet ? await publicClient.getCode({ address: PAIDUP_FACTORY }) : undefined;
+if (onlineCode && isSameCode(onlineCode, deployedBytecode)) {
   stop(`this factory is already online at ${PAIDUP_FACTORY}. Nothing was spent.`);
 }
 
