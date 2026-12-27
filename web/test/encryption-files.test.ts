@@ -201,6 +201,13 @@ void describe('the encryption files', () => {
     assert.deepEqual((await get()).crsBytes.bytes, FILE);
     assert.equal(fromZama(), 0);
     assert.equal(progress.at(-1), 100);
+
+    // Once Zama uses a newer file, our copy is the old one, however undamaged it is.
+    asked.length = 0;
+    LIST.response.crs[2048].dataId = 'a newer file';
+    emptyStore();
+    assert.deepEqual((await get()).crsBytes.bytes, FILE);
+    assert.equal(fromZama(), 5);
   });
 
   const pieces = () => asked.filter((line) => line.startsWith('GET https://files/crs'));
