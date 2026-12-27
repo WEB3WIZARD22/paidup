@@ -3,7 +3,7 @@ import type { Address } from 'viem';
 
 import { disputeTask, submitProof } from './chain.ts';
 import { CopyLink, Field, ProofLinks, useSending } from './parts.tsx';
-import { type PayPeriod, TaskStatus, type Worker, decider, moment, shorten, whyNotPaid } from './pay-period.ts';
+import { type PayPeriod, TaskStatus, type Worker, canResend, moment, sentBackNote, whyNotPaid } from './pay-period.ts';
 import { checkProof, findNote, isUnclear, writeNote } from './task-notes.ts';
 import { PlainProblem, type Connection } from './use-wallet.ts';
 import { findWords, keepWords, privateLink } from './words.ts';
@@ -14,7 +14,6 @@ type Props = { period: PayPeriod; worker: Worker; index: number; connection: Con
 export function YourProof({ period, worker, index, connection, refresh }: Props) {
   const { share, status, deadline, proof, reason } = worker.tasks[index];
   const half = `${String(share / 2)}%`;
-  const judge = decider(period);
   const place = { payPeriod: period.address, worker: worker.address, task: index };
   const sent = findNote(proof, 'proof', place);
   if (period.closed) return null;
@@ -47,25 +46,18 @@ export function YourProof({ period, worker, index, connection, refresh }: Props)
                 ? 'This page cannot show you all of the reason. Ask your employer to tell you what is missing.'
                 : 'Ask your employer for the newest private link to read the reason.')}
           </p>
-          <p>Send new proof or disagree before {moment(deadline)}. After that, this task is not paid.</p>
+          <p>{sentBackNote(worker.tasks[index])}</p>
         </>
       )}
       {status === TaskStatus.Rejected && <p>{whyNotPaid(worker.tasks[index])}</p>}
-      {(status === TaskStatus.Open || status === TaskStatus.Objected) && (
+      {(status === TaskStatus.Open || (status === TaskStatus.Objected && canResend(worker.tasks[index]))) && (
         // New proof after an objection starts with an empty form.
         <ProofForm key={status} place={place} connection={connection} refresh={refresh} />
       )}
       {status === TaskStatus.Objected && (
-        <Disagree place={place} half={half} judge={judge} connection={connection} refresh={refresh} />
+        <Disagree place={place} half={half} connection={connection} refresh={refresh} />
       )}
-      {status === TaskStatus.Disputed && (
-        <p>
-          {judge
-            ? `You disagreed. ${shorten(judge)} can decide until ${moment(deadline)}. If they do not, you earn half of this task, ${half} of your pay.`
-            : `You disagreed. After ${moment(deadline)} you earn half of this task, ${half} of your pay. Nobody has to do anything for that.`}
-        </p>
-      )}
-      {status === TaskStatus.Split && <p>You earned half of this task, {half} of your pay.</p>}
+      {status === TaskStatus.Split && <p>You disagreed, so you earned half of this task: {half} of your pay.</p>}
     </div>
   );
 }
@@ -74,10 +66,10 @@ export function YourProof({ period, worker, index, connection, refresh }: Props)
 const sentProofs = ({ tasks }: Worker) =>
   tasks.filter(({ status }) => status === TaskStatus.Submitted).flatMap(({ proof }) => findWords(proof) ?? []);
 
-type DisagreeProps = FormProps & { half: string; judge: string | undefined };
+type DisagreeProps = FormProps & { half: string };
 
 /** Asks twice, because after this the worker cannot send better proof any more. */
-function Disagree({ place, half, judge, connection, refresh }: DisagreeProps) {
+function Disagree({ place, half, connection, refresh }: DisagreeProps) {
   const [sure, setSure] = useState(false);
   const { asking, problem, status, send } = useSending(refresh);
   if (!sure) {
@@ -97,10 +89,8 @@ function Disagree({ place, half, judge, connection, refresh }: DisagreeProps) {
     <div className="disagree">
       <strong>Do you want to end this task here?</strong>
       <p>
-        {judge
-          ? `${shorten(judge)} then has 3 days to decide. If they do not, you earn half of this task, ${half} of your pay.`
-          : `After 3 days you earn half of this task, ${half} of your pay. The employer gets the other half back.`}{' '}
-        You cannot send better proof for it any more.
+        You earn half of this task, {half} of your pay, and the employer gets the other half back. This is final. You
+        cannot send better proof for it any more.
       </p>
       <div className="form-row">
         <button
@@ -114,7 +104,7 @@ function Disagree({ place, half, judge, connection, refresh }: DisagreeProps) {
             });
           }}
         >
-          {judge ? 'Yes, let them decide' : 'Yes, split it in half'}
+          Yes, split it in half
         </button>
         <button
           type="button"

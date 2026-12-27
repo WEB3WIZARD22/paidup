@@ -75,8 +75,7 @@ function whatNext({ tasks }: WithTasks) {
     const which = has(TaskStatus.Objected) ? 'another' : 'a';
     return `Your employer is still checking ${which} task. Look here every day, because if they send it back, you have 2 days to answer.`;
   }
-  if (has(TaskStatus.Objected)) return 'A task needs your answer.';
-  return 'A task is not settled yet. You can come back when it is.';
+  return 'A task needs your answer.';
 }
 
 function howLong(now: number, worker: WithTasks) {

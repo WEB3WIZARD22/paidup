@@ -101,7 +101,7 @@ const chainTask = (status: number) => ({
   deadline: payday + 2 * DAY,
   proof: zeroHash,
   reason: zeroHash,
-  reply: zeroHash,
+  resent: 0,
 });
 const sentBack = { ...worker, collectBy: 0, tasks: [chainTask(TaskStatus.Approved), chainTask(TaskStatus.Objected)] };
 

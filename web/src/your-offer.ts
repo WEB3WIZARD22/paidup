@@ -1,5 +1,5 @@
 // Says in simple words where a worker stands. Nothing here talks to the blockchain.
-import type { PayPeriod, Worker } from './pay-period.ts';
+import { type PayPeriod, type Worker, isTooLate } from './pay-period.ts';
 
 export const OfferStatus = { None: 0, Offered: 1, Accepted: 2, Declined: 3 } as const;
 
@@ -24,8 +24,9 @@ export function standing({ closed, now, payday, started }: Period, worker: Known
     return say('Payday is here', 'You can collect the pay for every task that is approved.');
   }
   if (started) return say('Your pay is locked', 'All the pay for your team is locked, so you can start your tasks.');
-  if (now >= payday)
-    return say('Too late to start', 'Payday passed before the pay was fully funded. Do not start work.');
+  if (isTooLate({ now, payday })) {
+    return say('Too late to start', 'The pay was not fully funded in time. Do not start work.');
+  }
   if (offerStatus === OfferStatus.Accepted) {
     return say('You accepted', 'Do not start work yet. Wait until this page says the pay is fully funded.');
   }

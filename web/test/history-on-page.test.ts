@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { it, mock } from 'node:test';
 
 import { createElement } from 'react';
-import { type Hex, zeroHash } from 'viem';
 
 import type * as History from '../src/EmployerHistory.tsx';
 import type { PastPeriod, Reading } from '../src/employer-history.ts';
@@ -12,12 +11,12 @@ import { load, openPage } from './page.ts';
 const { EmployerHistory } = (await load('EmployerHistory.tsx')) as typeof History;
 
 const words = `0x${'1'.repeat(64)}` as const;
-const pastPeriod = (status: number, reply: Hex = zeroHash): PastPeriod => ({
+const pastPeriod = (status: number): PastPeriod => ({
   started: true,
-  workers: [{ tasks: [{ status, proof: words, reply }] }],
+  workers: [{ tasks: [{ status, proof: words }] }],
 });
 const approved = pastPeriod(TaskStatus.Approved);
-const disputed = pastPeriod(TaskStatus.Disputed, words);
+const disputed = pastPeriod(TaskStatus.Split);
 const reading = (periods: Record<string, PastPeriod>, unread: string[] = []): Reading => ({
   periods: new Map(Object.entries(periods)),
   unread,
@@ -37,7 +36,7 @@ async function after(...answers: (Reading | undefined)[]) {
   };
   for (const [index] of answers.entries()) {
     // The page reads the history again when another task on it is settled.
-    const tasks = Array.from({ length: index }, () => ({ status: TaskStatus.Approved, proof: words, reply: zeroHash }));
+    const tasks = Array.from({ length: index }, () => ({ status: TaskStatus.Approved, proof: words }));
     const period = { employer: '0x1', started: true, workers: [{ tasks }] } as unknown as PayPeriod;
     await show(createElement(EmployerHistory, { period, read }));
   }

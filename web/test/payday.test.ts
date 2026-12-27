@@ -29,13 +29,7 @@ void describe('collecting', () => {
     assert.match(after.text, /72\.5% of your pay\. Collect it before 5 Feb 2027/);
   });
 
-  void it('lets a worker come back after a dispute, because that needs nobody', () => {
-    const open = { collectBy: 0, tasks: waiting(TaskStatus.Approved, TaskStatus.Disputed) };
-    assert.match(yourPayday(period, { ...known, ...open }).text, /not settled yet\. You can come back when it is/);
-    const later = yourPayday(period, { ...open, earned: 4500, collected: 4500 });
-    assert.equal(later.canCollect, false);
-    assert.match(later.text, /collected 45%.*not settled yet\. You can come back when it is/);
-    assert.equal(firstToAnswer(period, open), undefined);
+  void it('lets a worker collect another part later', () => {
     const again = yourPayday(period, { ...known, collected: 4500 });
     assert.equal(again.canCollect, true);
     assert.match(again.text, /Another 27\.5%.*already collected 45%/);

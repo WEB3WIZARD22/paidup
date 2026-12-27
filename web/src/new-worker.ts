@@ -26,14 +26,13 @@ export function sharesNote(tasks: TaskDraft[]) {
   return `The shares add up to ${String(total)}%, so ${difference}.`;
 }
 
-type Period = Pick<PayPeriod, 'employer' | 'neutralPerson'> & { workers: { address: string }[] };
+type Period = Pick<PayPeriod, 'employer'> & { workers: { address: string }[] };
 
-function walletProblem(wallet: string, { employer, neutralPerson, workers }: Period) {
+function walletProblem(wallet: string, { employer, workers }: Period) {
   const problem = walletAddressProblem(wallet);
   if (problem) return problem;
   const is = (other: string) => isAddressEqual(wallet as Address, other as Address);
   if (is(employer)) return 'This is your own wallet. Enter the worker’s wallet.';
-  if (is(neutralPerson)) return 'This wallet cannot be a worker in this pay period.';
   if (workers.some(({ address }) => is(address))) {
     return 'This worker is already on the team. To change their offer, remove them first.';
   }

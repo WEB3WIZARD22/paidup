@@ -3,7 +3,7 @@ import type { Address } from 'viem';
 
 import { approveTask, sendBack } from './chain.ts';
 import { Field, ProofLinks, useSending } from './parts.tsx';
-import { type PayPeriod, TaskStatus, type Worker, decider, moment, shorten } from './pay-period.ts';
+import { type PayPeriod, TaskStatus, type Worker, canResend, moment } from './pay-period.ts';
 import { LONGEST_REASON, findNote, isUnclear, reasonProblem, writeNote } from './task-notes.ts';
 import { type Connection, PlainProblem } from './use-wallet.ts';
 import { keepWords } from './words.ts';
@@ -22,9 +22,9 @@ type Props = {
 export function ReviewTask({ period, worker, index, doneWhen, connection, refresh }: Props) {
   const [writing, setWriting] = useState(false);
   const { asking, problem, status: progress, send } = useSending(refresh);
-  const { status, deadline, proof, reason } = worker.tasks[index];
+  const task = worker.tasks[index];
+  const { status, deadline, proof, reason } = task;
   const payPeriod = period.address as Address;
-  const judge = decider(period);
   const place = { payPeriod, worker: worker.address as Address, task: index };
   const words = findNote(proof, 'proof', place);
 
@@ -70,6 +70,7 @@ export function ReviewTask({ period, worker, index, doneWhen, connection, refres
             <ReasonForm
               id={`reason-${worker.address}-${String(index)}`}
               doneWhen={doneWhen}
+              canFix={canResend(task)}
               asking={asking}
               submit={object}
               cancel={() => {
@@ -102,14 +103,16 @@ export function ReviewTask({ period, worker, index, doneWhen, connection, refres
             {findNote(reason, 'reason', place) ??
               'Your reason is saved in the browser where you wrote it. Copy the private link there.'}
           </p>
-          <p className="note">The worker can send new proof or disagree until {moment(deadline)}.</p>
+          <p className="note">
+            {canResend(task) ? 'The worker can send new proof or disagree' : 'The worker can only disagree now,'} until{' '}
+            {moment(deadline)}.
+          </p>
         </>
       )}
-      {status === TaskStatus.Disputed && (
+      {status === TaskStatus.Split && (
         <p>
-          {judge
-            ? `The worker disagrees. ${shorten(judge)} can decide until ${moment(deadline)}. If they do not, the pay is split in half.`
-            : `The worker disagrees. After ${moment(deadline)} they earn half of this task. The other half comes back to you when the pay period closes.`}
+          The worker disagreed, so they earned half of this task. The other half comes back to you when the pay period
+          closes.
         </p>
       )}
       <p role="status">{progress}</p>
@@ -123,12 +126,14 @@ export function ReviewTask({ period, worker, index, doneWhen, connection, refres
 type ReasonProps = {
   id: string;
   doneWhen: string | undefined;
+  /** Whether the worker can still send new proof for this task. */
+  canFix: boolean;
   asking: boolean;
   submit: (why: string) => void;
   cancel: () => void;
 };
 
-function ReasonForm({ id, doneWhen, asking, submit, cancel }: ReasonProps) {
+function ReasonForm({ id, doneWhen, canFix, asking, submit, cancel }: ReasonProps) {
   const [typed, setTyped] = useState('');
   const [wrong, setWrong] = useState<string>();
   return (
@@ -164,7 +169,10 @@ function ReasonForm({ id, doneWhen, asking, submit, cancel }: ReasonProps) {
         />
       </Field>
       <p className="note">
-        The worker can fix it, or disagree. If they disagree, the pay of this task is split in half.
+        {canFix
+          ? 'The worker can fix it, or disagree.'
+          : 'The worker already sent new proof twice, so now they can only disagree.'}{' '}
+        If they disagree, the pay of this task is split in half.
       </p>
       <div className="form-row">
         <button type="submit" className="main-button" disabled={asking}>

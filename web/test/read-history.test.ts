@@ -56,8 +56,7 @@ function answer(target: Address, data: Hex): Hex {
   }
   assert.equal(functionName, 'tasksOf');
   if (isAddressEqual(args[0], SECOND_WORKER)) status = TaskStatus.Approved;
-  const reply = status === TaskStatus.Disputed ? WORDS : zeroHash;
-  const task = { share: 100, status: status ?? 0, deadline: 0n, proof: WORDS, reason: zeroHash, reply };
+  const task = { share: 100, status: status ?? 0, resent: 0, deadline: 0n, proof: WORDS, reason: zeroHash };
   return encodeFunctionResult({ abi: PAIDUP_ABI, functionName: 'tasksOf', result: [task] });
 }
 
@@ -81,7 +80,7 @@ void describe('The history of an employer', { timeout: 60_000 }, () => {
   const { fetch: realFetch, setTimeout: realSetTimeout } = globalThis;
   beforeEach(() => {
     made = 1;
-    funded = new Map([[1, TaskStatus.Disputed]]);
+    funded = new Map([[1, TaskStatus.Split]]);
     twoWorkers = false;
     broken = new Set();
     onlyStarted = false;
@@ -130,7 +129,7 @@ void describe('The history of an employer', { timeout: 60_000 }, () => {
   });
 
   void it('also counts a funded one that cannot be read completely', async () => {
-    funded = new Map([[1, TaskStatus.Disputed]]);
+    funded = new Map([[1, TaskStatus.Split]]);
     onlyStarted = true;
     assert.deepEqual(await read(), { funded: 0, approved: 0, refused: 0, disputed: 0, unread: 1 });
   });

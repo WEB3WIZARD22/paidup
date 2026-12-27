@@ -11,7 +11,7 @@ import { writeDollars } from './dollars.ts';
 import { open } from './encryption.ts';
 import { type Fresh, WithPayPeriod, WithWallet } from './gates.tsx';
 import { Intro, TaskChip, useAsking, useSending } from './parts.tsx';
-import { type PayPeriod, type Worker, decider, duration, moment, shorten, verdict } from './pay-period.ts';
+import { type PayPeriod, type Worker, duration, moment, shorten, verdict } from './pay-period.ts';
 import { collectFirst } from './payday.ts';
 import { useLinkWords, useSavedWords } from './use-link-words.ts';
 import type { Connection } from './use-wallet.ts';
@@ -336,7 +336,6 @@ type AnswerProps = {
 function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerProps) {
   const { asking, problem, status, send } = useSending(refresh);
   const payPeriod = period.address as Address;
-  const judge = decider(period);
   const notYet = whyNotAccept(seenPay, tasks !== undefined);
 
   const answer = (work: (onSent: () => void) => Promise<void>) => {
@@ -349,12 +348,6 @@ function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerP
     <section className="panel answer">
       <h2>Your answer</h2>
       <p>If you accept, nobody can change your pay or your tasks without asking you again.</p>
-      {judge && (
-        <p className="warning">
-          The employer chose {shorten(judge)} to decide when you disagree. They may know each other, so only accept if
-          you trust that person.
-        </p>
-      )}
       <button
         type="button"
         className="main-button"
@@ -387,7 +380,6 @@ function Answer({ period, worker, tasks, seenPay, connection, refresh }: AnswerP
 }
 
 function Rules({ period }: { period: PayPeriod }) {
-  const judge = decider(period);
   return (
     <dl className="rules">
       <dt>Payday</dt>
@@ -396,8 +388,10 @@ function Rules({ period }: { period: PayPeriod }) {
       <dd>{duration(period.collectionTime)}</dd>
       <dt>If the employer does not reply to your proof in 3 days</dt>
       <dd>That task is approved</dd>
+      <dt>If the employer sends your proof back</dt>
+      <dd>You have 2 days to send new proof, at most 2 times for each task</dd>
       <dt>If you and the employer cannot agree about a task</dt>
-      <dd>{judge ? `${shorten(judge)} decides about that task` : 'You get half of its pay'}</dd>
+      <dd>You get half of its pay</dd>
     </dl>
   );
 }

@@ -7,10 +7,10 @@ import { type TaskDraft, type WorkerDraft, checkWorker, sharesNote } from '../sr
 import { fingerprintOf } from '../src/words.ts';
 
 const EMPLOYER = '0x7fB1e8F7221755d10AbB0404d6F0Eb13af939742';
-const NEUTRAL = '0x001eF9d31fC1448cdB97EE8F356bF890E511eA9e';
+const PAY_PERIOD = '0x001eF9d31fC1448cdB97EE8F356bF890E511eA9e';
 const ADA = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const TUNDE = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
-const period = { employer: EMPLOYER, neutralPerson: NEUTRAL, workers: [{ address: TUNDE }] };
+const period = { employer: EMPLOYER, workers: [{ address: TUNDE }] };
 const task = (share: string, words = 'AMAs'): TaskDraft => ({
   id: 1,
   task: words,
@@ -53,7 +53,6 @@ void describe('a new worker', () => {
     assert.match(problems({ wallet: ADA.replace('79C8', '79c8') }).wallet ?? '', /typing mistake/);
     assert.equal(problems({ wallet: ADA.toLowerCase() }).wallet, undefined);
     assert.match(problems({ wallet: EMPLOYER }).wallet ?? '', /your own wallet/);
-    assert.match(problems({ wallet: NEUTRAL.toLowerCase() }).wallet ?? '', /cannot be a worker/);
     assert.match(problems({ wallet: TUNDE }).wallet ?? '', /already on the team/);
     const full = { ...period, workers: Array.from({ length: 50 }, () => ({ address: TUNDE })) };
     assert.match(checkWorker(good, full).problems.wallet ?? '', /at most 50/);
@@ -83,7 +82,7 @@ void describe('a new worker', () => {
 
 void describe('the work agreement', () => {
   const agreement = {
-    payPeriod: NEUTRAL,
+    payPeriod: PAY_PERIOD,
     worker: ADA,
     tasks: [{ task: 'AMAs', doneWhen: '', proof: '', share: 100 }],
   } as const;

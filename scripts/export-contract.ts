@@ -24,7 +24,6 @@ const PAIDUP_USES = [
   'employer',
   'funded',
   'lockedAmount',
-  'neutralPerson',
   'objectToTask',
   'offerOf',
   'offerPay',

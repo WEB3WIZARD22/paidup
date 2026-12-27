@@ -195,7 +195,7 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     assert.equal(asked, undefined);
   });
 
-  void it('creates a pay period in which nobody can decide a dispute', async () => {
+  void it('creates a pay period with exactly these settings', async () => {
     const topics = encodeEventTopics({
       abi: FACTORY_ABI,
       eventName: 'PayPeriodCreated',
@@ -207,9 +207,7 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
     assert.equal(created.toLowerCase(), PAY_PERIOD);
     assert.equal(asked?.to.toLowerCase(), PAIDUP_FACTORY.toLowerCase());
     const { args } = decodeFunctionData({ abi: FACTORY_ABI, data: asked.data });
-    // Written out here on purpose. Whoever has the wallet at another address would decide who gets the money.
-    const nobody = '0x000000000000000000000000000000000000dEaD';
-    assert.deepEqual(args, ['0xbD875FBC6048461f703691793049Da082CeF9e78', 1_800_000_000n, 604_800n, nobody]);
+    assert.deepEqual(args, ['0xbD875FBC6048461f703691793049Da082CeF9e78', 1_800_000_000n, 604_800n]);
   });
 
   const seen = { payBox: OURS, agreement: OTHER, shares: [60, 40] };
@@ -267,10 +265,7 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
 
   void it('disagrees about exactly this task', async () => {
     await disagree();
-    const { functionName, args } = whatWasSent();
-    assert.equal(functionName, 'disputeTask');
-    assert.equal(args[0], 2n);
-    assert.notEqual(BigInt(args[1]), 0n);
+    assert.deepEqual(whatWasSent(), { functionName: 'disputeTask', args: [2n] });
     assert.equal(asked?.to.toLowerCase(), PAY_PERIOD);
   });
 
@@ -280,6 +275,8 @@ void describe('Sending something with the wallet', { timeout: 60_000 }, () => {
       assert.match(await wordsAfter(answering()), /answer was not sent.*time to answer ran out.*another tab/);
     }
     story.trialFails = toFunctionSelector('CannotSubmit()');
+    assert.match(await wordsAfter(prove()), /proof was not sent.*time ran out.*another tab/);
+    story.trialFails = toFunctionSelector('NoResendsLeft()');
     assert.match(await wordsAfter(prove()), /proof was not sent.*time ran out.*another tab/);
     story.trialFails = toFunctionSelector('CannotDispute()');
     assert.match(await wordsAfter(disagree()), /answer was not sent.*time ran out.*another tab/);

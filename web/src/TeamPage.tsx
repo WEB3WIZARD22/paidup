@@ -19,10 +19,11 @@ import { CopyLink, Field, Intro, TaskChip, useAsking } from './parts.tsx';
 import {
   type PayPeriod,
   type Worker,
-  decider,
   duration,
+  isTooLate,
   moment,
   shorten,
+  startBy,
   verdict,
   workerStatus,
 } from './pay-period.ts';
@@ -59,8 +60,7 @@ type TeamProps = Fresh & { texts: string[]; connection: Connection };
 function Team({ period, stale, texts, connection, refresh }: TeamProps) {
   useSavedWords(texts, period);
   const { look, title, meaning } = verdict(period);
-  const judge = decider(period);
-  const canChange = !period.started && period.now < period.payday;
+  const canChange = !period.started && !isTooLate(period);
   return (
     <div className="wrap team">
       <div className="team-main">
@@ -98,10 +98,16 @@ function Team({ period, stale, texts, connection, refresh }: TeamProps) {
           <dl>
             <dt>Payday</dt>
             <dd>{moment(period.payday)}</dd>
+            {canChange && (
+              <>
+                <dt>Must be fully funded before</dt>
+                <dd>{moment(startBy(period.payday))}</dd>
+              </>
+            )}
             <dt>Time to collect</dt>
             <dd>{duration(period.collectionTime)}</dd>
             <dt>If you and a worker disagree</dt>
-            <dd>{judge ? `${shorten(judge)} decides` : 'That task’s pay is split in half'}</dd>
+            <dd>That task’s pay is split in half</dd>
           </dl>
           <a href={`/pay/${period.address}`}>See what the public sees</a>
         </section>
