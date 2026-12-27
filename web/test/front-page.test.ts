@@ -77,3 +77,11 @@ void it('starts at the top without a wrong link or #check', async () => {
   await frontPage();
   assert.deepEqual(scrolledTo, []);
 });
+
+void it('shows a finished example that everybody can check', async () => {
+  const link = (await frontPage()).querySelector('a.example');
+  assert.ok(link);
+  assert.equal(link.textContent.trim(), 'See a finished example');
+  // The page of a pay period, not the private page of a worker.
+  assert.match(link.getAttribute('href') ?? '', /^\/pay\/0x[0-9a-fA-F]{40}$/);
+});
